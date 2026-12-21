@@ -21,6 +21,14 @@ for key,room in maps.items():
         if kind=='masonry':
             assert room['cells'][i]&0xc00,(key,'masonry hides walkable source tile',i%width,i//width)
     doors={(d['x'],d['y']) for d in room['warps']}
+    for x,y,direction,length,span in view['flights']:
+        assert (int(x),int(y)) in doors, (key,'stair landing has no warp',x,y)
+        assert int(y)*width+int(x) in view['stairs'], (key,'landing masked by furniture')
+        assert 0 <= x+direction*(length-.54) <= width, (key,'stairs extend beyond room')
+    if 'PEWTER_CITY_MUSEUM' in key:
+        x,y,direction,_,_=view['flights'][0]
+        for offset in range(1,4):
+            assert (int(y)+1)*width+int(x)+offset*direction in view['stairs'], (key,'unmasked stair base')
     for x,y,w,h,style,color in view['buildings']:
         buildings+=1
         assert 0<=x<x+w<=width and 0<=y<y+h<=height,(key,x,y,w,h)

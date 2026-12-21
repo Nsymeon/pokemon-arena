@@ -253,8 +253,8 @@ for key,m in maps.items():
     stairs=[]
     if layout['primary_tileset']=='gTileset_Building' and not outdoor and not cave:
         stairs=[i for i,c in enumerate(m['cells']) if c&1023 in [0x5,0x6,0xd,0xe,0x15,0x16,0x17,0x1e,0x1f]]
-    if key=='MAP_PEWTER_CITY_MUSEUM_1F': stairs += [y*w+x for y in range(6,9) for x in range(9,12)]
-    elif key=='MAP_PEWTER_CITY_MUSEUM_2F': stairs += [y*w+x for y in range(6,9) for x in range(8,11)]
+    if key=='MAP_PEWTER_CITY_MUSEUM_1F': stairs += [y*w+x for y in range(6,10) for x in range(9,12)]
+    elif key=='MAP_PEWTER_CITY_MUSEUM_2F': stairs += [y*w+x for y in range(6,10) for x in range(8,11)]
     stairs=sorted(set(stairs+[i for i,b in enumerate(events[key]['behavior']) if int(b) in [0x2a,0x6a,0x6b,0x6c,0x6d,0x6e,0x6f]]))
     # A stair is one architectural object anchored to its actual warp, rather
     # than an independent ascending flight for every decorative metatile.
@@ -275,7 +275,8 @@ for key,m in maps.items():
             stairs += [yy*w+xx for yy in range(max(0,y-1),min(h,y+2)) for xx in range(max(0,x-1),min(w,x+2)) if (xx-x)*dx>=0]
         else: flights.append([x+.5,y+.5,-1 if b in [0x6a,0x6b,0x6f] else 1,1.0,.9])
     if 'PEWTER_CITY_MUSEUM' in key:
-        flights=[[11.5 if key.endswith('1F') else 8.5,7.5,-1 if key.endswith('1F') else 1,2.6,1.7]]
+        door,=[d for d in m['warps'] if 'PEWTER_CITY_MUSEUM' in d['dest_map']]
+        flights=[[door['x']+.5,door['y']+.5,1 if key.endswith('1F') else -1,3.9,1.8]]
     stairs=sorted(set(stairs))
     ladders=[i for i,b in enumerate(events[key]['behavior']) if int(b)==0x61]
     trees=[]; covered=set()

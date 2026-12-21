@@ -173,6 +173,16 @@ func build():
 	sync_actors(); sync_props()
 	map_build_ms=Time.get_ticks_msec()-started
 
+func floor_number(map_id: String) -> int:
+	if map_id.ends_with("_ROOF"): return 100
+	if map_id.ends_with("_TUNNEL"): return -1
+	if map_id.ends_with("_CAPTAINS_OFFICE"): return 3
+	for part in map_id.split("_"):
+		if not part.ends_with("F"): continue
+		var number=part.trim_suffix("F").trim_prefix("B")
+		if number.is_valid_int(): return int(number)*(-1 if part.begins_with("B") else 1)
+	return 0
+
 func build_terrain(map_id: String, cooperative: bool=false):
 	# Each pending map owns its stamp list. It can yield between small chunks
 	# without mixing geometry with live actors, props or another map build.
@@ -188,8 +198,19 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var stairs=meta.get("stairs",[]).map(func(index):return int(index))
 	var ladders=meta.get("ladders",[]).map(func(index):return int(index))
 	var home=not outside and ("HOUSE" in loaded or "COTTAGE" in loaded or "DAY_CARE" in loaded)
+	var warp_floors={}
+	for door in room.warps:
+		warp_floors[Vector2i(door.x,door.y)]=floor_number(door.dest_map)
+	var level=floor_number(loaded)
 	for flight in meta.get("flights",[]):
-		kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4])
+		var entry=Vector2i(flight[0],flight[1])
+		var down=warp_floors.get(entry,level)<level
+		kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4],down,home,"POKEMON_CENTER" in loaded)
+		if "PEWTER_CITY_MUSEUM" in loaded:
+			var apron=Vector3(flight[0]+flight[2]*2.,0,flight[1]+1.)
+			kit.stamp("box",apron+Vector3.UP*.10,Vector3(3,.20,1),"697576")
+			kit.stamp("softbox",apron+Vector3.UP*.22,Vector3(3,.07,1),"beb69e")
+			kit.stamp("box",apron+Vector3.UP*.265,Vector3(2.94,.035,.09),"af7741")
 	terrain.set_meta("stair_count",meta.get("flights",[]).size())
 	var base="6e9867" if outside else "6f7569" if cave else "a9a18e"
 	kit.stamp("box",Vector3(width*.5,-.24,height*.5),Vector3(width+.2,.42,height+.2),base)
@@ -275,8 +296,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		if i in ladders:
 			kit.ladder(p)
 			continue
-		if i in stairs:
-			continue
+		if i in stairs and kind!="stairs":
+			if home and z==1 and int(room.cells[i])&0xc00: kind="wall"
+			else: continue
 		match kind:
 			"masonry":
 				# Also tolerate old metadata without putting false walls on paths.
@@ -322,13 +344,10 @@ func build_terrain(map_id: String, cooperative: bool=false):
 				if cave:
 					kit.stamp("rock_surface",p+Vector3(0,1.27,0),Vector3.ONE,"cave_cap")
 			"stairs":
-				for step in range(5):
-					kit.stamp("box",p+Vector3(0,.03+(4-step)*.045,-.4+step*.2),Vector3(1,.06+(4-step)*.09,.21),"b6bfc0")
-					kit.stamp("box",p+Vector3(0,.065+(4-step)*.09,-.31+step*.2),Vector3(1,.015,.025),"909a98")
-				for side in [-1,1]:
-					var neighbor=x+side
-					if neighbor>=0 and neighbor<width and meta.tiles[z*width+neighbor]=="stairs": continue
-					for step in range(5): kit.stamp("softbox",p+Vector3(side*.46,.23+(4-step)*.045,-.4+step*.2),Vector3(.12,.13,.24),"c7965e")
+				if x>0 and meta.tiles[i-1]=="stairs": continue
+				var span=1
+				while x+span<width and meta.tiles[i+span]=="stairs": span+=1
+				kit.stone_steps(p+Vector3((span-1)*.5,0,0),span)
 			"ledge":
 				var behavior=int(w.events.catalog[loaded].behavior[i])
 				var axis=Vector3(.32,.22,1) if behavior in [0x38,0x39] else Vector3(1,.22,.32)

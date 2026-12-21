@@ -1,14 +1,12 @@
-name: Browser game
+name: Browser compatibility test
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: arena-pages
+  group: arena-browser-test
   cancel-in-progress: false
 
 jobs:
@@ -40,19 +38,3 @@ jobs:
         run: |
           npm install --prefix dist/web-tools --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
           node tools/test-web.mjs
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist/web
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Publish to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

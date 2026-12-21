@@ -259,20 +259,58 @@ func shop_shelf(at: Vector3, width: float=1.0):
 				stamp("box",product+Vector3(0,0,.112),Vector3(.11,.09,.016),"f2ebd5")
 			stamp("box",at+Vector3(x,y+.07,.43),Vector3(.12,.065,.012),"f2ebd5")
 
-func staircase(entry: Vector3, direction: float, length: float, width: float):
-	# The first tread is the exact walkable stair warp; the flight extends
-	# into the source's blocked footprint, with one continuous pair of rails.
-	var rise=.85
-	var count=maxi(5,int(length*5))
+func staircase(entry: Vector3, direction: float, length: float, width: float, down: bool, home: bool, center: bool):
+	# Keep the landing on the warp and the rest of the flight inside its footprint.
+	var compact=length<=1.0
+	var origin=entry+Vector3(-direction*.46,0,-maxf(0,(width-1.)*.5))
+	var axis=Vector3.RIGHT*direction
+	var run=length-.08
+	var count=maxi(4,roundi(run*3.35))
+	var pitch=run/count
+	var rise=minf(.91,run*.38)
+	var trim="wood_704832" if home else ("376576" if center else "505966")
+	var tread="wood_c99561" if home else ("9ebcc4" if center else "aaa79a")
+	var edge="wood_edbf86" if home else "ddd8bb"
+	var rail="wood_97572f" if home else ("268595" if center else "ab7745")
+	var middle=origin+axis*run*.5
+	stamp("contact_plane",middle+Vector3.UP*.016,Vector3(run+.45,1,width+.52),"contact_shadow")
+	stamp("box",middle+Vector3.UP*.027,Vector3(run,.044,width),"262e35" if down else trim)
 	for step in count:
-		var t=(step+.5)/count; var height=.055+rise*(step+1)/count
-		var p=entry+Vector3(direction*(t*length-.36),height*.5,0)
-		stamp("box",p,Vector3(length/count+.01,height,width),"b29c7e")
-		stamp("box",p+Vector3(0,height*.5+.016,0),Vector3(length/count+.01,.032,width+.03),"dfd5be")
+		var t=float(step)/(count-1)
+		var p=origin+axis*(step+.5)*pitch
+		var h=.07+(.12*(1.-t) if down else rise*t)
+		var surface=tread
+		# A recessed stairwell recedes into shadow rather than rising on both floors.
+		if down and step>0:
+			surface=["827463","60584f","413f3c","272c30"][mini(3,int(t*4))] if home else ["718991","536973","3e505b","273641"][mini(3,int(t*4))]
+		stamp("box",p+Vector3.UP*h*.5,Vector3(pitch-.006,h,width-.095),trim)
+		stamp("box",p+Vector3.UP*(h+.017),Vector3(pitch-.012,.034,width-.09),surface)
+		stamp("box",p-axis*(pitch*.5-.021)+Vector3.UP*(h+.036),Vector3(.036,.015,width-.10),edge if not down or step==0 else trim)
+	var start_h=.19 if down else .07
+	var climb=-.12 if down else rise
 	for side in [-1,1]:
-		for t in [.05,.5,.95]: stamp("softbox",entry+Vector3(direction*(t*length-.36),.25+rise*t,side*width*.5),Vector3(.07,.45,.07),"wood_a58659")
-		var basis=Basis(Vector3.BACK,direction*atan2(rise,length))*Basis.from_scale(Vector3(sqrt(length*length+rise*rise),.075,.09))
-		stamp_pose("softbox",Transform3D(basis,entry+Vector3(direction*(length*.5-.36),.5+rise*.5,side*width*.5)),"wood_c4a577")
+		var base=origin+axis*pitch*.5+Vector3(0,start_h,side*(width*.5-.044))
+		var delta=axis*(run-pitch)+Vector3.UP*climb
+		var hand_height=.16 if compact else .37
+		var posts=2 if compact else 4
+		for i in posts:
+			var foot=base+delta*float(i)/(posts-1)
+			stamp("softbox",foot+Vector3.UP*hand_height*.5,Vector3(.075,hand_height+.08,.075),trim)
+			if not compact and i in [0,posts-1]:
+				stamp("softbox",foot+Vector3.UP*(hand_height+.035),Vector3(.115,.095,.115),edge)
+		var slope=Basis(Vector3.BACK,direction*atan2(climb,run-pitch))
+		for offset in [.01,hand_height]:
+			var frame=slope*Basis.from_scale(Vector3(delta.length()+.14,.073,.085))
+			stamp_pose("softbox",Transform3D(frame,base+delta*.5+Vector3.UP*offset),rail if offset>0.02 else trim)
+
+func stone_steps(at: Vector3, width: float):
+	for step in 4:
+		var h=.055+.08*step
+		var p=at+Vector3(0,0,.375-step*.25)
+		stamp("box",p+Vector3.UP*h*.5,Vector3(width,h,.25),"727e81")
+		stamp("box",p+Vector3.UP*(h+.017),Vector3(width,.034,.246),"b7c1bc")
+		for side in [-1,1]:
+			stamp("softbox",p+Vector3(side*(width*.5-.07),h+.06,0),Vector3(.14,.16,.25),"a37a52")
 
 func town_map(node: Node3D):
 	shape(node,"softbox",Vector3(0,.85,0),Vector3(.76,.06,.6),"f0e4be")
