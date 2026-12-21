@@ -105,7 +105,7 @@ func show_instructions():
 	background()
 	label("HOW TO PLAY",Vector2(430,65),42,Color("f9d86b"))
 	var sections=[
-		["ADVENTURE", "Walk through doors automatically. Trainers spot you and approach to battle.\nPress the encounter key (E) in grass, water or caves to seek wild Pokemon.\nChoose a starter, earn eight badges and become Champion. Your journey autosaves."],
+		["ADVENTURE", "Walk through doors automatically. Trainers spot you and approach to battle.\nWalk into wild Pokemon to battle. E shows names and levels. Repel and Lure change how they move.\nChoose a starter, earn eight badges and become Champion. Your journey autosaves."],
 		["GYM LEADERS", "Daily challenge: your random six change at 00:00 UTC. Lv.50; locked nature and ability; no held items.\nLeaders, Elite Four and Blue keep fixed full teams. Customize your moves.\nDaily progress saves separately from Adventure."],
 		["FREE BATTLES", "Choose Pokemon, moves, opponents and arenas for practice matches.\nExperiment with team combinations without changing Adventure progress."],
 		["REAL-TIME COMBAT", "Aim with the mouse. Use four moves, sprint and switch Pokemon.\nMoves have energy costs and cooldowns: normally 1 second between attacks.\nAfter casting, walking/sprint pauses for 0.4 seconds. Sprint gives no invulnerability.\nHoming attacks can chase for 3 seconds: sprint sideways to evade them."],

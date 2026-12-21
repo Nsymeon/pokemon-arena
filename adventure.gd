@@ -377,6 +377,7 @@ func handle_input(event):
 	if c.controls.matches(event,"click_move"):
 		if modal=="" and dialog=="" and Rect2(0,90,1280,700).has_point(c.get_global_mouse_position()):
 			var target = world.view3d.ground_point(c.get_global_mouse_position()) if world.enabled and world.view3d.enabled else c.get_global_mouse_position()-Vector2(0,90)+camera
+			if world.enabled and not world.view3d.enabled: target=(c.get_global_mouse_position()-world.flat_origin())/world.flat_zoom
 			if (world.click_destination_allowed(target) if world.enabled else not blocked(target)):
 				c.click_destination = target
 				c.click_move = true
@@ -403,9 +404,7 @@ func handle_input(event):
 	if c.controls.matches(event,"map"): Finale.guide(self)
 	elif c.controls.matches(event,"interact"): interact()
 	elif c.controls.matches(event,"encounter"):
-		if world.enabled and not world.stepping:
-			c.click_move=false
-			if not world.scenes.seek_wild(): dialog="Stand in grass, water or a cave to search for wild Pokemon."
+		if world.enabled: world.wander.show_names=not world.wander.show_names
 	elif c.controls.matches(event,"party"): party_menu()
 	elif c.controls.matches(event,"bag"): inventory.bag()
 	elif event is InputEventKey and event.keycode==KEY_ESCAPE: menu()
@@ -503,7 +502,7 @@ func battle_mon(id: int, level: int, individual: Dictionary={}) -> Dictionary:
 	c.abilities.assign(mon,individual.is_empty())
 	return mon
 
-func begin_battle(kind: String, ids: Array, levels: Array):
+func begin_battle(kind: String, ids: Array, levels: Array, wild_lead: Dictionary={}):
 	if kind.begins_with("seeker_") and not vs_seeker.ready(kind.trim_prefix("seeker_")): return
 	# A source Gym actor must use the same badge/reward path as its quest actor.
 	var trainer_id=trainers.resolve(kind)
@@ -547,7 +546,8 @@ func begin_battle(kind: String, ids: Array, levels: Array):
 	c.player_team = data.party.map(func(mon): return c.Dex.find_id(c.roster,int(mon.id)))
 	c.enemy_team = ids.map(func(id): return c.Dex.find_id(c.roster,int(id)))
 	c.enemy_party = []
-	for i in range(ids.size()): c.enemy_party.append(battle_mon(ids[i],levels[i]))
+	for i in range(ids.size()):
+		c.enemy_party.append(battle_mon(ids[i],levels[i],wild_lead if i==0 and kind=="wild" else {}))
 	c.opponent_identity = "wild" if kind=="wild" else "blue" if kind in ["rival","world_Route22_EarlyRival"] else "brock" if kind=="brock" else "misty" if kind=="misty" else "giovanni" if kind=="rocket" else "bug_catcher"
 	c.arena_choice.select(4 if kind=="misty" else 0 if data.map==6 else 3 if kind=="brock" else 6 if data.map==3 else 2)
 	if kind=="trainer_tower": trainer_tower.prepare()
@@ -1442,7 +1442,7 @@ func menu():
 
 func adventure_options():
 	panel("ADVENTURE OPTIONS",menu)
-	ui_label(c.controls.text("sprint")+": run   "+c.controls.text("interact")+": talk / interact   "+c.controls.text("encounter")+": wild encounter",Vector2(180,240),22)
+	ui_label(c.controls.text("sprint")+": run   "+c.controls.text("interact")+": talk / interact   "+c.controls.text("encounter")+": wild names / levels",Vector2(180,240),22)
 	ui_button("RUN: "+("TOGGLE" if c.controls.run_toggle else "HOLD"),Vector2(180,310),Vector2(380,55),func():c.controls.set_run_toggle(not c.controls.run_toggle);adventure_options())
 	ui_button("MAP: "+("MODERN 3D" if world.view3d.enabled else "CLASSIC 2D"),Vector2(600,310),Vector2(440,55),func():world.view3d.set_enabled(not world.view3d.enabled);adventure_options())
 	var options=[["MASTER",c.audio.volume,c.audio.set_volume],["POKEMON CRIES",c.audio.cry_volume,c.audio.set_cry_volume],["MUSIC",c.audio.music_volume,c.audio.set_music_volume]]

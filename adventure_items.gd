@@ -34,6 +34,9 @@ var catalog={
 	"rarecandy":{"name":"Rare Candy / gain one level","price":0},
 	"escaperope":{"name":"Escape Rope / leave cave","price":550},
 	"repel":{"name":"Lure / 100 steps / 20% grass hordes","price":350},
+	"fieldrepel":{"name":"Repel / 100 steps / wild Pokemon step away once","price":350},
+	"superfieldrepel":{"name":"Super Repel / 200 steps / wild Pokemon step away once","price":500},
+	"maxfieldrepel":{"name":"Max Repel / 250 steps / wild Pokemon step away once","price":700},
 	"ether":{"name":"Ether / energy + recovery PP","price":0},
 	"maxether":{"name":"Max Ether / full energy + recovery PP","price":0},
 	"elixir":{"name":"Elixir / energy + recovery PP","price":0},
@@ -64,8 +67,10 @@ func valid(data) -> bool:
 	if not data.get("mail_notes",{}) is Dictionary: return false
 	for id in data.get("mail_notes",{}):
 		if id not in ["retromail","dreammail"] or not data.mail_notes[id] is String or data.mail_notes[id].length()>120: return false
-	var steps=data.get("repel_steps",0)
-	if not (steps is float or steps is int) or steps!=int(steps) or steps<0 or steps>250: return false
+	for counter in ["repel_steps","field_repel_steps"]:
+		var steps=data.get(counter,0)
+		if not (steps is float or steps is int) or steps!=int(steps) or steps<0 or steps>250: return false
+	if data.get("repel_steps",0)>0 and data.get("field_repel_steps",0)>0: return false
 	for mon in data.party+data.storage:
 		if mon.has("held_item") and mon.held_item not in HELD+[""]: return false
 		for field in ["training","ppups"]:
@@ -102,9 +107,18 @@ func targets(id):
 	if a.in_battle and (id in STONES or id in VITAMINS or id in EV_BERRIES or id=="linkcable" or id in HELD or id in TREASURES or id in ["rarecandy","ppup","ppmax","escaperope","repel","superrepel","maxrepel","upgrade","sunstone"]):
 		a.clear_ui(); a.c.notice="Use this item outside battle."; a.c.notice_time=2; return
 	if id=="escaperope": a.field.escape(); return
-	if id in ["repel","superrepel","maxrepel"]:
-		if int(a.data.bag.get(id,0))>0:
-			a.data["repel_steps"]={"repel":100,"superrepel":200,"maxrepel":250}[id]; consume(id); a.dialog="Lure active: 20% grass hordes for "+str(a.data.repel_steps)+" steps."
+	# Save compatibility: the original repel IDs have always represented Lures.
+	if id in ["repel","superrepel","maxrepel","fieldrepel","superfieldrepel","maxfieldrepel"]:
+		if a.in_battle or int(a.data.bag.get(id,0))<=0: return
+		var repel="field" in id
+		var steps=250 if id.begins_with("max") else 200 if id.begins_with("super") else 100
+		a.data["repel_steps"]=0 if repel else steps
+		a.data["field_repel_steps"]=steps if repel else 0
+		for p in a.world.wander.population:
+			p.retreated=false
+			p.wait=0.
+		consume(id)
+		a.dialog=("Repel: wild Pokemon step away once. You can still approach them." if repel else "Lure: wild Pokemon drift closer. Grass encounters have a 20% horde chance.")+" Active for "+str(steps)+" steps."
 		return
 	if id in TREASURES:
 		if int(a.data.bag.get(id,0))>0 and a.data.money<999999:

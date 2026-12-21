@@ -146,6 +146,23 @@ render_mode cull_disabled;
 void fragment(){ ALBEDO=COLOR.rgb; ROUGHNESS=.83; BACKLIGHT=COLOR.rgb*.13; }
 """
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
+	if kind=="swim_ripple":
+		var shader=Shader.new(); shader.code="""shader_type spatial;
+render_mode unshaded,depth_draw_never,cull_disabled;
+varying float phase;
+void vertex(){phase=MODEL_MATRIX[3].x*.6+MODEL_MATRIX[3].z*.4;}
+void fragment(){
+ vec2 p=(UV-.5)*2.;
+ float wave=sin(TIME*3.+phase);
+ float r=length(p)+.02*sin(p.x*11.+TIME*2.);
+ float foam=1.-smoothstep(.012,.087,abs(r-.64-.05*wave));
+ float wake=1.-smoothstep(.01,.06,abs(r-.85+.05*wave));
+ float arc=smoothstep(.15,.55,abs(p.x+.14*wave));
+ ALBEDO=mix(vec3(.045,.18,.26),vec3(.76,.97,1.),max(foam,wake));
+ ALPHA=.37*(1.-smoothstep(.12,.59,r))+.65*foam+.4*wake*arc;
+}
+"""
+		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	if kind=="contact_shadow":
 		var shader=Shader.new(); shader.code="""shader_type spatial;
 render_mode unshaded,depth_draw_never,cull_disabled;
@@ -183,6 +200,64 @@ void fragment(){ float check=mod(floor(p.x*6.)+floor(p.z*6.),2.); ALBEDO=mix(vec
 """
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	return null
+
+var soil_shader: Shader
+
+func terrain_finish(texture: Texture2D, extent: Vector2, cave: bool) -> Material:
+	# Work in map-local coordinates so rebasing a neighboring route never
+	# slides its grain or its pebbles. All maps share a single shader.
+	if soil_shader==null:
+		soil_shader=Shader.new()
+		soil_shader.code="""shader_type spatial;
+uniform sampler2D terrain : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec2 extent;
+uniform float cave;
+float hash21(vec2 v) {
+ vec3 q=fract(vec3(v.xyx)*vec3(.1031,.1030,.0973));
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float cloud(vec2 v) {
+ vec2 i=floor(v); vec2 f=fract(v); f=f*f*(3.-2.*f);
+ return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),
+            mix(hash21(i+vec2(0.,1.)),hash21(i+1.),f.x),f.y);
+}
+void fragment(){
+ vec2 p=UV*extent;
+ float broad=cloud(p*1.35);
+ float fine=cloud(p*7.5);
+ vec2 drift=vec2(fine-.5,cloud(p*8.3+2.)-.5)*.16;
+ vec3 col=texture(terrain,UV+drift/extent).rgb;
+ float dirt=max(cave,smoothstep(.0,.075,col.r-col.g));
+ float fleck=hash21(floor(p*32.));
+ float wear=(broad-.5)*.14+(fine-.5)*.08+(fleck-.5)*.053;
+ col*=1.+wear*(.55+dirt*.65);
+ col*=mix(vec3(.99,1.,.96),mix(vec3(1.,.965,.92),vec3(.975,.99,1.02),cave),dirt);
+ // Small scattered chips with a sunlit lip and a darker underside.
+ vec2 grid=p*2.35;
+ vec2 tile=floor(grid);
+ float seed=hash21(tile+43.);
+ vec2 offset=vec2(hash21(tile+12.),hash21(tile-22.))*.54+.23;
+ vec2 uv=fract(grid)-offset;
+ uv.y+=uv.x*(seed-.75)*1.6;
+ uv.y*=1.24;
+ float radius=.07+.085*hash21(tile+3.);
+ float chip=smoothstep(.65,.86,seed)*dirt;
+ float shadow=1.-smoothstep(radius-.02,radius+.07,length(uv-vec2(.02,.046)));
+ float top=1.-smoothstep(radius-.04,radius+.025,length(uv));
+ col*=1.-.28*shadow*chip;
+ col=mix(col,col*vec3(1.12,1.14,1.17)+vec3(.055),top*chip*(1.-smoothstep(-.05,.10,uv.y)));
+ // Pairs of short, slanted grass blades break up the turf at path edges.
+ vec2 tuft=uv*vec2(1.,.8);
+ float blade=length(vec2((abs(tuft.x)+tuft.y*.43-.055)*3.2,tuft.y));
+ col*=1.+(1.-dirt)*step(.70,seed)*(1.-smoothstep(.06,.16,blade))*(-.15-tuft.y*2.);
+ ALBEDO=col; ROUGHNESS=.97; SPECULAR=.13;
+}
+"""
+	var mat=ShaderMaterial.new(); mat.shader=soil_shader
+	mat.set_shader_parameter("terrain",texture); mat.set_shader_parameter("extent",extent)
+	mat.set_shader_parameter("cave",1. if cave else 0.)
+	return mat
 
 func ground(texture: Texture2D) -> Material:
 	var shader=Shader.new(); shader.code="""shader_type spatial;

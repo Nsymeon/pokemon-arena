@@ -20,6 +20,8 @@ var patch_key=""
 var props_key=""
 var actors={}
 var labels=[]
+var wild_nodes={}
+var default_size=14.
 var age=0.0
 var character_pose=preload("res://kanto_character_models.gd").new()
 var map_cache={}
@@ -126,12 +128,17 @@ func _process(dt):
 	elif not neighbors.is_empty(): preload_neighbor()
 	var target=Vector3(a.position_world.x/w.TILE,0,a.position_world.y/w.TILE)
 	kit.update_player(target)
+	var midpoint=w.conversation_target()
+	if midpoint.is_finite():
+		target=Vector3(midpoint.x/w.TILE,0,midpoint.y/w.TILE+.55)
+	camera.size=lerpf(camera.size,default_size*(.81 if midpoint.is_finite() else 1.),1.-exp(-dt*6.))
 	focus=focus.lerp(target,1.0-exp(-dt*9.0))
 	camera.position=focus+Vector3(0,22,20)
 	camera.look_at(focus+Vector3(0,0,-1.4))
 	refresh_clock-=dt
 	if refresh_clock<=0:
 		refresh_clock=.12; sync_actors(); sync_props(); queue_nearby_doors()
+	sync_wild()
 	if actors.has("player"):
 		move_actor(actors.player,a.position_world,w.heading,w.stepping or w.events.spin!=Vector2.ZERO)
 		if w.jumping: actors.player.position.y=sin(clampf(a.position_world.distance_to(w.jump_start)/(2*w.TILE),0,1)*PI)*.65
@@ -148,12 +155,14 @@ func build():
 	if patch_changed and map_cache.has(w.current):
 		map_cache[w.current].set_meta("cancelled",true); map_cache[w.current].queue_free(); map_cache.erase(w.current)
 	for node in people.get_children(): node.free()
+	wild_nodes.clear()
 	actors.clear(); loaded=w.current; props_key=""; labels.clear()
 	var meta=catalog[loaded]; var outside=bool(meta.outdoor); var cave=bool(meta.cave)
 	sun.light_energy=.65 if outside else .42
 	environment.ambient_light_energy=.31 if outside else .43
 	environment.background_color=Color("a2bca3") if outside else Color("37474b")
-	camera.size=14.0 if outside or cave else clampf(w.room().height*.8,11,16)
+	default_size=14.0 if outside or cave else clampf(w.room().height*.8,11,16)
+	camera.size=default_size
 	for node in map_cache.values(): node.visible=false
 	if not map_cache.has(loaded): build_terrain(loaded); map_cache[loaded]=terrain
 	terrain=map_cache[loaded]; terrain.position=Vector3.ZERO; terrain.visible=true
@@ -230,6 +239,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var ground=MeshInstance3D.new(); var plane=PlaneMesh.new(); plane.size=Vector2(width,height)
 	var surface=StandardMaterial3D.new(); surface.albedo_texture=ImageTexture.create_from_image(ground_image); surface.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; surface.roughness=1
 	ground.mesh=plane; ground.material_override=kit.art.ground(surface.albedo_texture) if home else surface; ground.position=Vector3(width*.5,GROUND_Y,height*.5); terrain.add_child(ground)
+	if outside or cave: ground.material_override=kit.art.terrain_finish(surface.albedo_texture,plane.size,cave)
 	# Exhibit footprints come from the source museum layout.
 	var exhibit_cells={}
 	for display in meta.get("exhibits",[]):
@@ -528,6 +538,38 @@ func sync_actors():
 	for key in actors.keys():
 		if not alive.has(key): actors[key].free(); actors.erase(key)
 
+func sync_wild():
+	if wild_nodes.is_empty() and w.wander.population.is_empty(): return
+	var alive={}
+	for p in w.wander.population:
+		var frame=w.wander.frame(p)
+		if frame.is_empty(): continue
+		alive[p.key]=true
+		if not wild_nodes.has(p.key):
+			var body=Node3D.new(); people.add_child(body)
+			var image=Sprite3D.new(); body.add_child(image)
+			image.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			image.region_enabled=true
+			image.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			image.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+			image.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if p.kind=="water_mons":
+				kit.shape(body,"contact_plane",Vector3(0,.048,0),Vector3(1.35,1,1.),"swim_ripple")
+			else: kit.shape(body,"contact_plane",Vector3(0,.045,0),Vector3(1.0,1,.65),"contact_shadow")
+			wild_nodes[p.key]=body
+		var node=wild_nodes[p.key]
+		node.position=Vector3(p.pos.x/w.TILE,0,p.pos.y/w.TILE)
+		node.scale=Vector3.ONE*lerpf(.18,1.,smoothstep(0.,.26,p.age))
+		var sprite: Sprite3D=node.get_child(0)
+		sprite.texture=frame.texture
+		sprite.region_rect=frame.region
+		sprite.pixel_size=frame.size.x/frame.region.size.x*.012
+		var tile=Vector2i(p.pos/w.TILE)
+		var grass=catalog[loaded].tiles[tile.y*int(w.room().width)+tile.x]=="grass"
+		sprite.position.y=(.78 if grass else .27 if p.kind=="water_mons" else .49)+.035*sin(p.age*4.)
+	for key in wild_nodes.keys():
+		if not alive.has(key): wild_nodes[key].free(); wild_nodes.erase(key)
+
 func sync_props():
 	var signature=loaded+JSON.stringify(w.events.state())
 	if signature==props_key: return
@@ -568,8 +610,13 @@ func ground_point(point: Vector2) -> Vector2:
 func draw():
 	if viewport==null: return
 	a.draw_texture_rect(viewport.get_texture(),Rect2(0,90,1280,700),false)
-	for label in labels:
-		var p=screen_point(label[0],2.05)
+	if a.dialog!="" or w.scenes.active: return
+	var hints=labels.duplicate()
+	for wild in w.wander.population:
+		if w.wander.show_names or wild.mon.get("shiny",false):
+			hints.append([wild.pos,w.wander.label(wild) if w.wander.show_names else "✦",1.65])
+	for label in hints:
+		var p=screen_point(label[0],label[2] if label.size()>2 else 2.05)
 		if Rect2(10,115,1260,630).has_point(p):
 			var text=str(label[1]); var width=a.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
 			a.draw_style_box(bubble(),Rect2(p-Vector2(width*.5+10,23),Vector2(width+20,31)))

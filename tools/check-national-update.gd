@@ -36,7 +36,7 @@ func run():
 	r.map=w.current
 	for i in 100:
 		if a.postgame.try_roamer(): break
-	check(a.in_battle and a.postgame.pending,"Manual habitat search starts a roaming encounter")
+	check(a.in_battle and a.postgame.pending,"Contact starts a roaming encounter")
 	var ivs=c.enemy.data.ivs.duplicate(true)
 	c.enemy.hp=c.enemy.data.hp*.3; c.enemy.ailment="burn"; c.countdown=0; c.player.action_lock=0; c.player.charge_left=0; c.result=""
 	a.return_world(false,true)

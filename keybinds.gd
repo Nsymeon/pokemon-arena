@@ -11,7 +11,7 @@ const DEFINITIONS = [
 	["switch","Switch team menu",1,KEY_B,0], ["roster","Roster / league hub",1,KEY_TAB,0],
 	["restart","Restart battle",1,KEY_R,0], ["capture","Throw Poke Ball",1,KEY_G,0],
 	["bag","Bag",3,KEY_I,0], ["interact","Interact / talk",2,KEY_SPACE,0],
-	["encounter","Search for wild Pokemon",2,KEY_E,0],
+	["encounter","Toggle wild names and levels",2,KEY_E,0],
 	["party","Adventure team",2,KEY_P,0], ["map","Kanto guide",2,KEY_M,0],
 	["save","Save adventure",2,KEY_F5,0],
 	["slot1","Pokemon slot 1",1,KEY_1,0], ["slot2","Pokemon slot 2",1,KEY_2,0],
@@ -157,7 +157,7 @@ func tests(c):
 	c.check(matches(mouse,"move1"),"Mouse action matching")
 	reset_defaults(false)
 	c.check(bindings.move1==[KEY_Q,-1],"Restore includes primary and alternate defaults")
-	c.check(bindings.sprint==[KEY_X,0] and bindings.move2==[KEY_E,0] and bindings.battle_sprint==[KEY_SPACE,0] and bindings.interact==[KEY_SPACE,0] and bindings.encounter==[KEY_E,0],"Restore defaults uses X to run, Space to talk, E to search")
+	c.check(bindings.sprint==[KEY_X,0] and bindings.move2==[KEY_E,0] and bindings.battle_sprint==[KEY_SPACE,0] and bindings.interact==[KEY_SPACE,0] and bindings.encounter==[KEY_E,0],"Restore defaults uses X to run, Space to talk, E to show wild levels")
 	var saved=bindings.duplicate(true)
 	saved.up=[KEY_Z,KEY_UP]
 	saved.move1=[KEY_W,-1]

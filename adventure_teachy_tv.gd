@@ -28,7 +28,7 @@ func description(topic) -> String:
 		"Water attacks are strong against Fire. Fire attacks are strong against Grass. Grass attacks are strong against Water. Dual types combine their weaknesses and resistances; some types are immune.",
 		"Weaken a wild Pokemon and try a Poke Ball from your Bag. Sleep or paralysis makes capture easier. The ball shakes before a successful catch. Trainer Pokemon cannot be caught. This demonstration uses no items or money.",
 		"Open BAG / TM CASE, choose a machine and a compatible Pokemon, then select a move slot. Ordinary TMs are consumed only when learned. Fly and Surf can be taught repeatedly from Key Items.",
-		"Open BAG / KEY ITEMS for permanent tools. Most field tools also require a Badge. Search grass, water and caves with "+controls.text("encounter")+". Talk with "+controls.text("interact")+". Change your bindings in OPTIONS."
+		"Walk into wild Pokemon in grass, caves or water. "+controls.text("encounter")+" toggles names and levels. Repel makes them step away once. Lure draws them closer. Talk with "+controls.text("interact")+"."
 	][topic]
 
 func show(topic:int, old=false):

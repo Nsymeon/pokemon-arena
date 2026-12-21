@@ -29,7 +29,7 @@ func run():
 	key(KEY_SPACE); c.check(not a.in_battle,"Space on grass cannot start an encounter")
 	key(KEY_X); c.check(c.controls.run_active,"X enables run toggle")
 	key(KEY_X); c.check(not c.controls.run_active,"X disables run toggle")
-	key(KEY_E); c.check(a.in_battle and a.encounter.kind=="wild","E starts a manual habitat encounter")
+	key(KEY_E); c.check(not a.in_battle and w.wander.show_names,"E shows names without forcing a battle")
 	fixture("MAP_VIRIDIAN_CITY_POKEMON_CENTER_1F")
 	var room=w.room(); var behavior=w.events.catalog[w.current].behavior; var pc=-1
 	for i in behavior.size():

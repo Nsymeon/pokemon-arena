@@ -1,9 +1,9 @@
 # Adventure interaction and map repair
 
-Default controls are X (run toggle), Space (talk/use an object), E (search the
-current grass, water or cave tile). Existing saves keep their progress. Old control
+Default controls are X (run toggle), Space (talk/use an object), E (toggle wild names and
+levels). Walk into a visible wild Pokemon to meet it. Existing saves keep their progress. Old control
 files without a separate encounter action migrate these three bindings; the
-settings screen still allows rebinding. Controller A talks, left-stick click searches.
+settings screen still allows rebinding. Controller A talks and a left-stick click toggles wild labels.
 Walk onto an exit to leave: talking no longer invokes nearby warps or the old map's
 interaction coordinates.
 

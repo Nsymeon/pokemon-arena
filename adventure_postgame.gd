@@ -62,14 +62,12 @@ func try_roamer() -> bool:
 	activate()
 	var r=state().roamer
 	if r.is_empty() or r.ended or r.map!=a.world.current or a.world.scenes.habitat() not in ["land_mons","water_mons"]: return false
-	if a.c.ivs.random.randi_range(0,3)!=0: return false
-	a.begin_battle("wild",[int(r.mon.id)],[50])
+	# The appearance roll happens when the visible roamer spawns.
+	a.begin_battle("wild",[int(r.mon.id)],[50],r.mon)
 	if not a.in_battle: return false
 	pending=true; flee_clock=0; r.seen=true
-	var data=a.battle_mon(int(r.mon.id),50,r.mon)
-	a.c.enemy.data=data; a.c.enemy.hp=data.hp*float(r.mon.hp)
+	a.c.enemy.hp=a.c.enemy.data.hp*float(r.mon.hp)
 	a.c.enemy.ailment=r.mon.ailment; a.c.enemy.ailment_time=3.0
-	a.c.enemy_party[0]=data
 	a.c.notice="A roaming "+a.mon_name(r.mon.id)+"! It may flee; its wounds persist."; a.c.notice_time=5
 	return true
 
@@ -164,6 +162,6 @@ func journal():
 	if r.is_empty(): a.inventory.row(list,"Complete Celio's Network Machine to awaken a roaming legendary.",func():pass,true)
 	elif r.ended: a.inventory.row(list,"Roaming legendary: caught or defeated.",func():pass,true)
 	elif r.seen: a.inventory.row(list,a.mon_name(r.mon.id)+" / LAST SIGNAL: "+a.world.maps[r.map].name+" / Lv.50 / HP "+str(roundi(r.mon.hp*100))+"%",func():pass,true)
-	else: a.inventory.row(list,"A mysterious Pokemon is roaming Kanto's routes. Search grass or water with "+a.c.controls.text("encounter")+".",func():pass,true)
+	else: a.inventory.row(list,"Look for a roaming Pokemon in tall grass or on water along Kanto's routes.",func():pass,true)
 	for text in ["Navel Rock: climb to Ho-Oh; descend to Lugia. Both Lv.70.","Birth Island: approach each triangle by the shortest path. Deoxys is Lv.30.","Tanoby Ruins: solve the seven-boulder Tanoby Key puzzle to awaken Unown.","After the Network Machine, the League uses its stronger FireRed rematch teams."]:
 		a.inventory.row(list,text,func():pass,true)

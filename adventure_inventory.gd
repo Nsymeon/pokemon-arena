@@ -177,8 +177,13 @@ func use_item(id,slot) -> bool:
 	return true
 
 func stock(script: String) -> Array:
-	if a.economy.book.shops.has(script): return a.economy.book.shops[script]
-	if script=="custom": return ["linkcable"]+a.extras.EV_BERRIES.keys()+a.extras.HELD.filter(func(id):return int(ITEMS[id].price)>0)
+	if a.economy.book.shops.has(script):
+		var goods=a.economy.book.shops[script].duplicate()
+		if "_Mart_" in script and "repel" not in goods: goods.append("repel")
+		for id in ["repel","superrepel","maxrepel"]:
+			if id in goods: goods.insert(goods.find(id)+1,id.replace("repel","fieldrepel"))
+		return goods
+	if script=="custom": return ["repel","fieldrepel","superrepel","superfieldrepel","maxrepel","maxfieldrepel","linkcable"]+a.extras.EV_BERRIES.keys()+a.extras.HELD.filter(func(id):return int(ITEMS[id].price)>0)
 	return ["balls"]+ITEMS.keys().filter(func(id):return int(ITEMS[id].price)>0)+SHOP_TMS.keys()
 
 func shop(script=""):

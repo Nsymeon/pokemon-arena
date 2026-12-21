@@ -18,6 +18,10 @@ var pending_interact=false
 var step_target=Vector2.ZERO
 var events=preload("res://kanto_events.gd").new()
 var scenes=preload("res://kanto_scenes.gd").new()
+var wander=preload("res://kanto_wander.gd").new()
+var speaker=Vector2.INF
+var flat_zoom=1.0
+var flat_shift=Vector2.ZERO
 var warp_latch=""
 var door_centers={}
 var view3d=preload("res://kanto_world_3d.gd").new()
@@ -26,6 +30,7 @@ func install(adventure):
 	a=adventure
 	events.install(self)
 	scenes.install(self)
+	wander.install(self)
 	view3d.install(self)
 	for id in maps: names[maps[id].name]=id
 
@@ -41,6 +46,9 @@ func activate():
 	current=a.data.get("world_map",names.get(LEGACY[int(a.data.map)],"MAP_PALLET_TOWN"))
 	if not a.data.has("world_map") and a.data.starter==0: current="MAP_PALLET_TOWN_PLAYERS_HOUSE_2F"
 	if not maps.has(current): current="MAP_PALLET_TOWN"
+	wander.reset()
+	speaker=Vector2.INF
+	flat_zoom=1.; flat_shift=Vector2.ZERO
 	events.refresh()
 	if not a.data.has("world_map"):
 		a.position_world=walkable((Vector2(6.5,6.5) if a.data.starter==0 else Vector2(12,16))*TILE,true)
@@ -110,6 +118,17 @@ func update_camera():
 	var extent=size()-Vector2(1280,700)
 	a.camera=Vector2(clampf(a.position_world.x-640,minf(0,extent.x/2),maxf(0,extent.x)),clampf(a.position_world.y-350,minf(0,extent.y/2),maxf(0,extent.y)))
 
+func conversation_target() -> Vector2:
+	if a.modal!="": return Vector2.INF
+	var other=speaker if a.dialog!="" else Vector2.INF
+	if scenes.active and scenes.subtitle.length()>1:
+		other=scenes.positions.get(scenes.actor.get("key",""),speaker)
+	if not other.is_finite() or a.position_world.distance_to(other)>TILE*3.: return Vector2.INF
+	return a.position_world.lerp(other,.5)
+
+func flat_origin() -> Vector2:
+	return Vector2(0,90)-a.camera*flat_zoom+flat_shift
+
 func enter(id: String, at: Vector2):
 	a.npc_program.cancel(true)
 	if not maps.has(id): return
@@ -121,6 +140,9 @@ func enter(id: String, at: Vector2):
 	stepping=false
 	jumping=false
 	current=id
+	wander.reset()
+	speaker=Vector2.INF
+	flat_zoom=1.; flat_shift=Vector2.ZERO
 	a.vs_seeker.entered()
 	events.spin=Vector2.ZERO
 	events.refresh()
@@ -140,11 +162,18 @@ func enter(id: String, at: Vector2):
 
 func tick(dt):
 	a.time+=dt
+	if not view3d.enabled:
+		var point=conversation_target()
+		var blend=1.-exp(-dt*6.)
+		flat_zoom=lerpf(flat_zoom,1.22 if point.is_finite() else 1.,blend)
+		flat_shift=flat_shift.lerp(Vector2(640,315)-(point-a.camera)*1.22 if point.is_finite() else Vector2.ZERO,blend)
 	if a.breeding.tick(): a.queue_redraw(); return
 	if not scenes.active and a.modal=="" and a.progression.done("champion_pending"): a.progression.resume_ceremony()
 	if scenes.tick(dt):
 		update_camera(); a.queue_redraw(); return
 	if a.dialog=="" and a.modal=="":
+		speaker=Vector2.INF
+		wander.tick(dt)
 		if stepping:
 			advance_step(dt)
 			update_camera(); a.queue_redraw(); return
@@ -273,13 +302,15 @@ func quest_actors() -> Array:
 	return result
 
 func wild() -> Array:
-	return []
+	return wander.population.map(func(p):return [p.pos,p.mon.id,p.mon.level])
 
 func interact() -> bool:
 	if stepping: pending_interact=true; return true
+	speaker=Vector2.INF
 	if events.interact(): return true
 	for npc in quest_actors():
 		if can_talk(npc[0]):
+			speaker=npc[0]
 			if npc[2]=="oak" and a.data.starter==0:
 				a.show_dialogue("OAK: Go on! Choose one of the three Poke Balls on the table."); return true
 			if scenes.quest(str(npc[2])): return true
@@ -293,6 +324,7 @@ func interact() -> bool:
 		if not can_talk(npc.pos): continue
 		if scenes.starter_id(npc)>0: scenes.inspect_starter(scenes.starter_id(npc)); return true
 		if str(npc.get("graphics_id","")).contains("TOWN_MAP"): guide(); return true
+		speaker=npc.pos
 		if events.npc_interact(npc): return true
 		var gfx=str(npc.get("graphics_id",""))
 		if gfx.contains("PROF_OAK"):
@@ -330,7 +362,7 @@ func guide():
 		if maps.has(door.dest_map) and door.dest_map not in destinations:
 			destinations.append(door.dest_map)
 			a.Finale.info_row(list,"DOOR / STAIRS > "+maps[door.dest_map].name)
-	a.Finale.info_row(list,"Walk onto doors/stairs. Trainers approach on sight. Press "+a.c.controls.text("encounter")+" in grass, water or caves to seek a wild Pokemon.")
+	a.Finale.info_row(list,"Walk into a wild Pokemon to battle. "+a.c.controls.text("encounter")+" shows names and levels. Repel makes them back away once. Lure draws them closer.")
 
 func tests():
 	var before=a.data.duplicate(true)
@@ -389,7 +421,7 @@ func tests():
 	a.c.check(not blocked(a.position_world) and a.valid(a.data),"Canonical map position is walkable and save-valid")
 	a.c.check(blocked(Vector2(-1,-1)),"Canonical world prevents leaving collision bounds")
 	current="MAP_VIRIDIAN_FOREST"
-	a.c.check(scenes.encounters.has(current),"Canonical forest has manual habitat encounter slots")
+	a.c.check(scenes.encounters.has(current),"Forest has wild habitat slots")
 	current="MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB"
 	a.c.check(quest_actors().any(func(q):return q[2]=="oak")==bool(a.data.starter!=0 or events.done("oak_intro")),"Oak visibility follows the introduction")
 	current="MAP_PEWTER_CITY_GYM"
@@ -469,7 +501,7 @@ func draw():
 	else:
 		if not textures.has(current): textures[current]=ImageTexture.create_from_image(Image.load_from_file(room().image))
 		a.draw_rect(Rect2(0,0,1280,960),Color("152f32"))
-		a.draw_set_transform(Vector2(0,90)-a.camera)
+		a.draw_set_transform(flat_origin(),0,Vector2.ONE*flat_zoom)
 		a.draw_texture_rect(textures[current],Rect2(Vector2.ZERO,size()),false)
 		events.draw()
 		for door in room().warps:
@@ -501,15 +533,18 @@ func draw():
 				a.draw_texture_rect(a.c.portraits[143],Rect2(npc.pos-Vector2(38,60),Vector2(76,76)),false)
 			else: person(npc.pos,str(npc.get("graphics_id","OBJ_EVENT_GFX_WOMAN_1")).trim_prefix("OBJ_EVENT_GFX_"),false,scenes.trainer_direction(npc),scenes.active and str(scenes.actor.get("key",""))==str(npc.get("script","")) and scenes.actor.get("walking",false))
 			if a.vs_seeker.ready(str(npc.get("script",""))): a.words("!! / REMATCH",npc.pos+Vector2(-35,-65),14,Color("fff0b0"))
-			elif can_talk(npc.pos): a.words(a.c.controls.text("interact")+" / "+(str(npc.battle.name) if npc.has("battle") else "TALK"),npc.pos+Vector2(-35,-65),14,Color("fff0b0"))
+			elif a.dialog=="" and not scenes.active and can_talk(npc.pos): a.words(a.c.controls.text("interact")+" / "+(str(npc.battle.name) if npc.has("battle") else "TALK"),npc.pos+Vector2(-35,-65),14,Color("fff0b0"))
 		for npc in quest_actors():
 			var identity={"oak":"prof_oak","rival":"blue","heal":"nurse","shop":"man","brock":"brock","misty":"misty","bug":"bug_catcher","rocket":"rocket_m","guide":"man","story_captain":"captain","story_shipblue":"blue","story_bill":"bill","story_surge":"lt_surge","late_task_erika":"erika","late_task_koga":"koga","late_task_sabrina":"sabrina","late_task_blaine":"blaine","late_task_giovanni":"giovanni","late_task_flute":"mr_fuji","late_task_hideout_boss":"giovanni","late_task_silph_boss":"giovanni","late_task_silph_blue":"blue","late_league":"lorelei"}.get(npc[2],"scientist")
 			if npc[2]=="late_league": identity=["lorelei","bruno","agatha","lance","blue"][clampi(int(a.Finale.state(a).get("league",0)),0,4)]
 			person(npc[0],identity)
 			a.words(npc[1],npc[0]+Vector2(-45,20),12)
-		for spawn in wild():
-			a.draw_texture_rect(a.c.portraits[spawn[1]],Rect2(spawn[0]-Vector2(24,40),Vector2(48,48)),false)
-			a.words(a.mon_name(spawn[1])+" Lv."+str(spawn[2]),spawn[0]+Vector2(-35,22),12)
+		for p in wander.population:
+			var frame=wander.frame(p)
+			if not frame.is_empty():
+				var extent=frame.size*.46
+				a.draw_texture_rect_region(frame.texture,Rect2(p.pos-extent*.5-Vector2(0,14),extent),frame.region)
+			if wander.show_names: a.words(wander.label(p),p.pos+Vector2(-35,22),12)
 		person(a.position_world,"red_normal",true)
 	a.draw_set_transform(Vector2.ZERO)
 	a.draw_rect(Rect2(0,0,1280,90),Color("112b32"))
@@ -525,8 +560,10 @@ func draw():
 		a.draw_rect(Rect2(34+i*205,862,180*mon.hp,5),Color("77e2b0"))
 		a.draw_rect(Rect2(34+i*205,875,180,4),Color("354c50"))
 		a.draw_rect(Rect2(34+i*205,875,180*a.xp_ratio(mon),4),Color("79aaff"))
-	if not scenes.pool().is_empty(): a.words(a.c.controls.text("encounter")+" / SEARCH FOR A WILD POKEMON",Vector2(24,780),16,Color("ffe19a"))
-	a.words("Move: WASD / right click   Talk: "+a.c.controls.text("interact")+"   Search: "+a.c.controls.text("encounter")+"   Team: P   Bag: I   Menu: Esc",Vector2(24,910),17)
+	var repel=int(a.data.get("field_repel_steps",0)); var lure=int(a.data.get("repel_steps",0))
+	if repel+lure>0: a.words(("REPEL" if repel else "LURE")+"  /  "+str(repel+lure)+" steps",Vector2(1010,65),16,Color("ffe19a"))
+	a.words("Move: WASD / right click   Talk: "+a.c.controls.text("interact")+"   Wild names: "+a.c.controls.text("encounter")+"   Team: P   Bag: I   Menu: Esc",Vector2(24,910),17)
+	if not wander.population.is_empty(): a.words("Walk into a wild Pokemon to meet it.",Vector2(900,910),16,Color("ffe19a"))
 	if a.save_error!="": a.words(a.save_error,Vector2(24,950),14,Color("ff9999"))
 	if a.dialog!="":
 		a.draw_rect(Rect2(80,630,1120,145),Color("10252f"))
@@ -608,9 +645,13 @@ func advance_step(dt: float):
 		a.services.steps()
 		a.postgame.step()
 		if a.sevii.on_step(): return
-		if int(a.data.get("repel_steps",0))>0:
-			a.data.repel_steps-=1
-			if a.data.repel_steps==0: a.dialog="Lure wore off."
+		# The final scented step still counts for both escape and horde rolls.
+		var met=not a.in_battle and wander.contact()
+		for counter in ["repel_steps","field_repel_steps"]:
+			if int(a.data.get(counter,0))>0:
+				a.data[counter]-=1
+				if a.data[counter]==0 and not met and a.dialog=="": a.dialog=("Lure" if counter=="repel_steps" else "Repel")+" wore off."
+		if met: return
 		if pending_interact:
 			pending_interact=false
 			a.interact()

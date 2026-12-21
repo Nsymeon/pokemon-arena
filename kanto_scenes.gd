@@ -273,17 +273,20 @@ func detect_trainer() -> bool:
 	return false
 
 func habitat() -> String:
-	var x=floori(a.position_world.x/w.TILE); var y=floori(a.position_world.y/w.TILE)
+	return habitat_at(Vector2i((a.position_world/w.TILE).floor()))
+
+func habitat_at(cell: Vector2i) -> String:
+	var x=cell.x; var y=cell.y
 	if x<0 or y<0 or x>=w.room().width or y>=w.room().height: return ""
 	var behavior=int(w.events.catalog[w.current].behavior[y*int(w.room().width)+x])
 	if behavior in [0x10,0x11,0x12,0x15,0x50,0x51,0x52,0x53]: return "water_mons"
 	if behavior in [2,3,0x0B]: return "land_mons"
-	if w.room().type=="MAP_TYPE_UNDERGROUND" and behavior in [0,8]: return "land_mons"
+	if behavior==8 or (w.room().type=="MAP_TYPE_UNDERGROUND" and behavior==0): return "land_mons"
 	return ""
 
-func pool() -> Array:
+func pool(kind: String=habitat()) -> Array:
 	if "TANOBY_RUINS_" in w.current and w.current.ends_with("_CHAMBER") and not a.sevii.done("tanoby"): return []
-	return encounters.get(w.current,{}).get(habitat(),[])
+	return encounters.get(w.current,{}).get(kind,[])
 
 func roll(slots: Array) -> Dictionary:
 	var total=0
@@ -301,11 +304,10 @@ func horde_eligible() -> bool:
 	var behavior=int(w.events.catalog[w.current].behavior[tile.y*int(w.room().width)+tile.x])
 	return behavior in [2,3,0x0B] and habitat()=="land_mons"
 
-func seek_wild() -> bool:
+func meet_wild(mon: Dictionary, roamer: bool=false) -> bool:
 	var slots=pool()
 	if slots.is_empty(): return false
-	if a.postgame.try_roamer(): return true
-	var mon=roll(slots)
+	if roamer: return a.postgame.try_roamer()
 	if w.current.begins_with("MAP_SAFARI_ZONE"):
 		a.services.safari_encounter(mon); return true
 	var leader=a.data.party.filter(func(member):return member.hp>0)
@@ -316,13 +318,13 @@ func seek_wild() -> bool:
 	if horde_eligible() and random.randf()<0.2:
 		for i in range(4):
 			var extra=roll(slots); ids.append(extra.id); levels.append(extra.level)
-	a.begin_battle("wild",ids,levels)
+	a.begin_battle("wild",ids,levels,mon)
 	return true
 
 func draw():
 	if not active: return
 	if actor.get("key","")=="scene_oak" and not w.view3d.enabled:
-		a.draw_set_transform(Vector2(0,90)-a.camera)
+		a.draw_set_transform(w.flat_origin(),0,Vector2.ONE*w.flat_zoom)
 		w.person(positions.scene_oak,"prof_oak")
 		a.draw_set_transform(Vector2.ZERO)
 	if index<sequence.size() and sequence[index].get("flash",false): a.draw_rect(Rect2(0,90,1280,700),Color(0.75,0.9,1.0,0.4*maxf(0.0,1.0-absf(elapsed-1.2)*2)))
@@ -336,13 +338,13 @@ func draw():
 			a.draw_circle(Vector2(640,390),115,Color(0.8,0.95,1,0.15))
 			a.draw_texture_rect(a.c.portraits[int(step.portrait)],Rect2(540,290,200,200),false)
 		if step.get("effect","")=="smash":
-			var center=w.view3d.screen_point(Vector2(step.point)) if w.view3d.enabled else Vector2(step.point)-a.camera+Vector2(0,90)
+			var center=w.view3d.screen_point(Vector2(step.point)) if w.view3d.enabled else w.flat_origin()+Vector2(step.point)*w.flat_zoom
 			for i in range(10):
 				var velocity=Vector2.from_angle(i*TAU/10)*90+Vector2(0,-70)
 				a.draw_circle(center+velocity*elapsed+Vector2(0,150*elapsed*elapsed),4,Color("ceb18b"))
 	if subtitle=="!" and not actor.is_empty():
 		var at=Vector2(positions.get(str(actor.key),a.position_world))
-		var p=w.view3d.screen_point(at) if w.view3d.enabled else at-a.camera+Vector2(0,90)
+		var p=w.view3d.screen_point(at) if w.view3d.enabled else w.flat_origin()+at*w.flat_zoom
 		a.draw_circle(p+Vector2(24,-78),19,Color("fff1be"))
 		a.words("!",p+Vector2(18,-66),32,Color("382a23"))
 
@@ -377,11 +379,11 @@ func tests():
 		if int(terrain[i])==2: grass=i
 		if int(terrain[i])==0: road=i
 	a.position_world=Vector2(grass%int(w.room().width)+0.5,int(grass/int(w.room().width))+0.5)*w.TILE
-	a.c.check(habitat()=="land_mons" and not pool().is_empty(),"E encounter uses grass-specific FireRed table")
+	a.c.check(habitat()=="land_mons" and not pool().is_empty(),"Grass uses the route encounter table")
 	for i in range(100):
 		var mon=roll(pool())
 		a.c.check(mon.id in [16,19] and mon.level>=2 and mon.level<=5,"Route 1 random rolls preserve species and level range")
-	a.c.check(not tick(1.0),"Walking or waiting never starts a wild battle")
+	a.c.check(not tick(1.0),"Idle scene ticks do not force a battle")
 	a.position_world=Vector2(road%int(w.room().width)+0.5,int(road/int(w.room().width))+0.5)*w.TILE
 	a.c.check(pool().is_empty(),"Road tiles cannot trigger grass encounters")
 	for map_id in ["MAP_MT_MOON_1F","MAP_ROUTE19"]:
@@ -393,7 +395,7 @@ func tests():
 			if int(cells[i])==wanted: found=i; break
 		a.c.check(found>=0,"Cave/water encounter habitat exists")
 		a.position_world=Vector2(found%int(w.room().width)+0.5,int(found/int(w.room().width))+0.5)*w.TILE
-		a.c.check(not pool().is_empty(),"Cave/water E has its own encounter slots")
+		a.c.check(not pool().is_empty(),"Cave and water habitats have their own encounter slots")
 	w.current="MAP_PALLET_TOWN"; w.events.refresh(); w.warp_latch=""
 	var door=w.room().warps.filter(func(d):return d.dest_map=="MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB")[0]
 	a.position_world=w.events.point(door)

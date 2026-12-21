@@ -103,7 +103,7 @@ func projected(original: Dictionary, steps: int) -> Dictionary:
 
 func safari_menu():
 	var list=a.inventory.page("SAFARI ZONE / $500 / 30 Safari Balls / 600 steps")
-	a.inventory.row(list,"Search grass or water with E. Catch with balls, bait or rocks; no Pokemon battle.",func():pass,true)
+	a.inventory.row(list,"Walk into a wild Pokemon. Use Safari Balls, bait or rocks to catch it.",func():pass,true)
 	a.inventory.row(list,"START SAFARI VISIT",start_safari,a.data.money<500 or state().safari)
 	if state().safari: a.inventory.row(list,"END VISIT",end_safari.bind("You ended the Safari visit."))
 
@@ -119,7 +119,7 @@ func end_safari(text):
 
 func safari_encounter(mon):
 	if not state().safari: a.dialog="Buy a Safari admission at the entrance first."; return
-	safari_mon=a.new_mon(int(mon.id),int(mon.level)); bait=0; angry=0
+	safari_mon=mon.duplicate(true) if mon.has("ivs") else a.new_mon(int(mon.id),int(mon.level)); bait=0; angry=0
 	catch_factor=base_catch_factor()
 	a.collection.register(safari_mon,false)
 	message="A wild "+a.mon_name(mon.id)+(" sparkles!" if safari_mon.shiny else " appeared!")
