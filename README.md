@@ -2,6 +2,14 @@
 
 Godot 4.3 desktop arena prototype with a Kanto/Sevii Adventure. The current roster contains all 386 Gen I–III species, plus Klink and Rookidee: **388**. The sections below record successive updates; newer rules supersede earlier notes.
 
+## Play in a browser
+
+[Play Arena Adventures](https://nsymeon.github.io/pokemon-arena/) on a desktop browser with WebGL 2 and WebAssembly. The initial download is about 219 MB. Use the same browser profile and allow site storage to keep your saves. Clearing site data deletes browser progress. Windows saves are separate.
+
+This is a free, unofficial, noncommercial fan project. Pokémon and the original characters, art, audio and game content belong to their respective rights holders. Nintendo, Creatures, Game Freak and The Pokémon Company do not sponsor or endorse this project. See [credits and sources](CREDITS.md), [artist credits](assets/animated/CREDITS.md) and [Godot notices](licenses/). [Report a problem or request a correction or removal](https://github.com/Nsymeon/pokemon-arena/issues).
+
+The [browser workflow](.github/workflows/browser.yml) builds a single-threaded Godot 4.3 web player, tests it in Chrome and publishes only the generated site to GitHub Pages on pushes to master. The Windows build runs separately.
+
 ## Download for Windows
 
 [Download the latest tested build](https://github.com/Nsymeon/pokemon-arena/releases/latest). Choose PokemonArena-Windows.zip, extract the entire ZIP and run PLAY.bat. No Godot installation is needed. CHECK-FOR-UPDATES.bat opens the same page for future updates. Single-player against AI.

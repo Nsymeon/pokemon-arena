@@ -69,7 +69,11 @@ func show_title():
 	button("PLAY",Rect2(440,690,400,80),show_modes)
 	button("INSTRUCTIONS",Rect2(330,790,300,55),show_instructions)
 	button("SETTINGS",Rect2(650,790,300,55),show_settings)
-	button("QUIT",Rect2(520,875,240,45),c.get_tree().quit)
+	if OS.has_feature("web"):
+		label("UNOFFICIAL FAN GAME  /  FREE TO PLAY",Vector2(440,880),19,Color("77e2b0"))
+		JavaScriptBridge.eval("window.arenaReady?.()",true)
+	else:
+		button("QUIT",Rect2(520,875,240,45),c.get_tree().quit)
 
 func show_modes():
 	page="modes"

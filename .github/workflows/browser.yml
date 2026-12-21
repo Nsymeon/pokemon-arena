@@ -1,0 +1,58 @@
+name: Browser game
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arena-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify official Godot 4.3 files
+        run: |
+          mkdir -p dist/web-tools
+          cd dist/web-tools
+          url=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl -fsSL --retry 3 "$url/SHA512-SUMS.txt" -o sums
+          for file in Godot_v4.3-stable_linux.x86_64.zip Godot_v4.3-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 "$url/$file" -o "$file"
+            grep -F "  $file" sums | sha512sum -c -
+          done
+          mv Godot_v4.3-stable_export_templates.tpz templates.tpz
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+      - name: Build single-thread WebGL game
+        run: |
+          dist/web-tools/Godot_v4.3-stable_linux.x86_64 --headless --path . --script tools/package-web.gd
+          python3 tools/assemble-web.py
+      - name: Test Chrome startup, controls and Adventure save
+        run: |
+          npm install --prefix dist/web-tools --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.56.1
+          node tools/test-web.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/web
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

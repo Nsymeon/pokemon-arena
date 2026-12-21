@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#091724">
+<link rel="icon" href="data:,">
+<title>Arena Adventures · Unofficial Pokémon fan game</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffdf79;--mint:#80edc3}
+body{margin:0;background:#081621;color:#ecf7f6;font:16px/1.5 system-ui,sans-serif}
+body,main{min-height:100svh}
+main{display:grid;grid-template-rows:auto 1fr auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(16px,4vw,70px);flex-wrap:wrap}
+header{border-bottom:1px solid #24404c}
+.brand{font-weight:850;font-size:13px;letter-spacing:2px;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.mark{width:26px;height:20px;transform:skew(-22deg);background:repeating-linear-gradient(90deg,var(--mint) 0 6px,transparent 6px 10px)}
+button,a{color:inherit;font:inherit;cursor:pointer}
+button{border:none;background:none;padding:6px 10px;font-weight:650}
+button:hover,a:hover{color:var(--mint)}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+section{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 88%,#205357,#112d40 43%,#091925 78%)}
+#field{width:100%;height:100%;position:absolute;inset:0;z-index:-1;mask-image:linear-gradient(to right,#000,transparent 46%,transparent 54%,#000)}
+#intro{max-width:760px;text-align:center;padding:clamp(32px,8vh,96px) 18px}
+.tag{color:var(--mint);letter-spacing:3px;font-size:13px;font-weight:800;text-transform:uppercase}
+h1{font-size:clamp(42px,8vw,100px);font-weight:950;line-height:.98;letter-spacing:-.06em;text-transform:uppercase;font-style:italic;margin:22px 0 28px;text-shadow:0 6px #081621}
+h1 span{display:block;color:var(--gold)}
+h1 small{display:block;font:800 .29em/1.3 system-ui;letter-spacing:.18em;margin-bottom:12px}
+#play{background:var(--gold);color:#112334;font-size:20px;box-shadow:0 5px #b58b3f;padding:15px 44px;border-radius:10px;margin:18px 0 12px}
+#play:hover{background:#ffedab;transform:translateY(-2px)}
+.note,footer{font-size:13px;color:#bed1da}
+.note{margin:8px auto;max-width:480px}
+footer{justify-content:center;text-align:center}
+progress{accent-color:var(--mint);width:min(360px,85vw);margin:18px 0 6px}
+#status{max-width:540px;margin:auto}
+canvas{display:block;background:#0b1726;width:min(100vw,133.333svh);height:auto;outline:none!important;touch-action:none}
+#game{position:fixed;inset:0;display:grid;place-items:center;background:#050e17;z-index:2}
+[hidden]{display:none!important}
+#info{position:fixed;right:10px;top:10px;z-index:3;font-size:12px;background:#102633e6;border:1px solid #4e6a76;border-radius:7px}
+dialog{background:#102635;color:inherit;width:min(620px,94vw);max-height:88svh;border:1px solid #446477;border-radius:16px;padding:24px}
+dialog::backdrop{background:#020a10d9}
+dialog h2{color:var(--gold);margin:0}
+dialog h3{margin-bottom:4px;color:var(--mint)}
+dialog a{color:var(--mint)}
+dialog p{margin:8px 0 12px}
+dialog button{float:right}
+@media(max-height:540px){#intro{padding:10px}h1{font-size:42px;margin:10px 0}#play{margin:6px 0}}
+</style>
+</head>
+<body>
+<main id="landing">
+<header><div class="brand"><i class="mark"></i>Arena Adventures</div><button id="about">Controls &amp; credits</button></header>
+<section>
+<svg id="field" aria-hidden="true" viewBox="0 0 1440 760" preserveAspectRatio="xMidYMax slice">
+<defs>
+<pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M0 48V0H48" fill="none" stroke="#bafbf2" stroke-opacity=".055"/></pattern>
+<linearGradient id="glow" x2="0" y2="1"><stop stop-color="#7befca" stop-opacity=".16"/><stop offset="1" stop-color="#73edd1" stop-opacity="0"/></linearGradient>
+</defs>
+<path fill="url(#grid)" d="M0 0H1440V760H0Z"/>
+<g fill="url(#glow)"><path d="M-50 120L150 160 560 735H-90Z"/><path d="M1490 120L1290 160 880 735H1530Z"/></g>
+<g fill="none" stroke="#7ee5c9" stroke-width="3" opacity=".23">
+<ellipse cx="720" cy="790" rx="840" ry="236"/><ellipse cx="720" cy="790" rx="815" ry="222"/>
+<ellipse cx="720" cy="790" rx="340" ry="105"/><path d="M720 554V685M0 670L381 756M1440 670L1059 756"/>
+</g>
+<g stroke="#c7fff2" opacity=".6" stroke-dasharray="16 7" stroke-width="10"><path d="M0 126L153 159M1287 159L1440 126"/></g>
+</svg>
+<div id="intro">
+<div class="tag">Unofficial fan game</div>
+<h1><small>Pokémon</small>Arena <span>Adventures</span></h1>
+<p>Explore Kanto · Take on the daily League · Battle in real time</p>
+<button id="play">▶ &nbsp; Play in browser</button>
+<div id="status" role="status" aria-live="polite"></div>
+<progress id="progress" hidden aria-label="Game download"></progress>
+<p class="note">Free · Single player · Keyboard &amp; mouse · About @@MB@@ MB</p>
+<p class="note">Progress stays in this browser on this device. Clearing site data removes it. Windows saves are separate.</p>
+</div>
+</section>
+<footer>Unofficial, noncommercial fan project. Pokémon and its characters belong to their respective owners. No affiliation with or endorsement by Nintendo, Game Freak, Creatures or The Pokémon Company.</footer>
+</main>
+<div id="game" hidden><canvas id="canvas" width="1280" height="960" tabindex="0" aria-label="Arena Adventures game"></canvas></div>
+<button id="info" hidden>Help &amp; credits</button>
+<dialog id="credits" aria-labelledby="heading">
+<form method="dialog"><button>Close ×</button></form>
+<h2 id="heading">Arena Adventures</h2>
+<p>A free, unofficial, noncommercial fan game. This project is independent of Nintendo, Creatures, Game Freak and The Pokémon Company. It is not sponsored, endorsed or published by them.</p>
+<h3>Controls</h3>
+<p>Walk with WASD, arrows or right-click. Talk with Space, search with E, toggle running with X and open the menu with Esc. In battle, aim with the mouse, use Q or left-click, E, F and C to attack, and hold Space to sprint.</p>
+<p>For persistent saves, allow site storage and use the same browser profile. Private windows may discard progress. Exit a battle to the menu before closing the tab.</p>
+<h3>Rights and attribution</h3>
+<p>Pokémon names, characters, trademarks, original graphics, maps, music, sounds and game text belong to their respective owners, including Nintendo, Creatures and Game Freak. No ownership of those materials is claimed.</p>
+<p>Community artwork from <a href="https://github.com/PMDCollab/SpriteCollab">PMD SpriteCollab</a> is credited under <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Sheets are scaled, mirrored and tinted in game. Original Mystery Dungeon artwork is credited to Chunsoft and the relevant rights holders.</p>
+<p><a href="artists.txt">Artist list</a> · <a href="sources.txt">Data, art and audio sources</a> · <a href="https://github.com/Nsymeon/pokemon-arena/tree/master/assets">Full contributor records and variants</a></p>
+<p>Powered by Godot 4.3 · <a href="GODOT-LICENSE.txt">MIT license</a> · <a href="GODOT-COPYRIGHT.txt">Third-party notices</a></p>
+<p><a href="https://github.com/Nsymeon/pokemon-arena/issues">Report a problem or request an attribution correction or removal</a></p>
+</dialog>
+<script src="arena.js"></script>
+<script>
+const byId = id => document.getElementById(id);
+const play = byId('play'), meter = byId('progress'), statusText = byId('status');
+const canvas = byId('canvas'), dialog = byId('credits');
+for (const link of dialog.querySelectorAll('a')) {
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+}
+for (const id of ['about','info']) byId(id).onclick = () => dialog.showModal();
+dialog.onclose = () => { if (!byId('game').hidden) canvas.focus(); };
+canvas.oncontextmenu = event => event.preventDefault();
+function fail(error) {
+  byId('landing').hidden = false;
+  byId('game').hidden = byId('info').hidden = meter.hidden = true;
+  statusText.textContent = String(error);
+  play.hidden = false;
+  play.textContent = 'Reload and retry';
+  play.onclick = () => location.reload();
+}
+window.arenaReady = () => {
+  byId('landing').hidden = true;
+  byId('game').hidden = byId('info').hidden = false;
+  canvas.focus();
+};
+play.onclick = async () => {
+  play.hidden = true;
+  try {
+    if (typeof Engine === 'undefined') throw Error('Game engine failed to load. Check your connection.');
+    const missing = Engine.getMissingFeatures({threads:false});
+    if (missing.length) throw Error('Browser support required: ' + missing.join(', '));
+    statusText.textContent = 'Downloading game…';
+    meter.hidden = false;
+    const engine = new Engine({
+      canvas, executable:'arena', mainPack:'@@PACK@@', fileSizes:@@SIZES@@,
+      canvasResizePolicy:0, focusCanvas:false, persistentPaths:['/userfs'],
+      onProgress(current,total) {
+        if (total > 0) {
+          meter.max = total;
+          meter.value = current;
+          statusText.textContent = current >= total ? 'Starting game…' : 'Downloading game · ' + Math.floor(current / total * 100) + '%';
+        }
+      },
+      onExit: () => fail('The game has closed.')
+    });
+    await engine.startGame();
+    setTimeout(() => {
+      if (byId('game').hidden && play.hidden) fail('Startup took too long. Try a current desktop browser with WebGL 2 enabled.');
+    }, 45000);
+  } catch (error) { fail(error); }
+};
+</script>
+</body>
+</html>
