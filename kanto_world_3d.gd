@@ -2,6 +2,7 @@ extends Node
 signal stream_step
 # The 3D scene is a view of kanto_world; all authoritative state stays in 2D tiles.
 const Kit=preload("res://kanto_model_kit.gd")
+const Stairs=preload("res://kanto_stairs.gd")
 const GROUND_Y=0.005
 const CUTAWAY_RIM_TOP=0.08
 const BASE_TOP=-0.03
@@ -182,16 +183,6 @@ func build():
 	sync_actors(); sync_props()
 	map_build_ms=Time.get_ticks_msec()-started
 
-func floor_number(map_id: String) -> int:
-	if map_id.ends_with("_ROOF"): return 100
-	if map_id.ends_with("_TUNNEL"): return -1
-	if map_id.ends_with("_CAPTAINS_OFFICE"): return 3
-	for part in map_id.split("_"):
-		if not part.ends_with("F"): continue
-		var number=part.trim_suffix("F").trim_prefix("B")
-		if number.is_valid_int(): return int(number)*(-1 if part.begins_with("B") else 1)
-	return 0
-
 func build_terrain(map_id: String, cooperative: bool=false):
 	# Each pending map owns its stamp list. It can yield between small chunks
 	# without mixing geometry with live actors, props or another map build.
@@ -207,22 +198,37 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var stairs=meta.get("stairs",[]).map(func(index):return int(index))
 	var ladders=meta.get("ladders",[]).map(func(index):return int(index))
 	var home=not outside and ("HOUSE" in loaded or "COTTAGE" in loaded or "DAY_CARE" in loaded)
-	var warp_floors={}
-	for door in room.warps:
-		warp_floors[Vector2i(door.x,door.y)]=floor_number(door.dest_map)
-	var level=floor_number(loaded)
-	for flight in meta.get("flights",[]):
+	var routes=w.stair_routes(loaded)
+	var flights=Stairs.flights(meta,routes,loaded)
+	var openings=[]
+	for flight in flights:
 		var entry=Vector2i(flight[0],flight[1])
-		var down=warp_floors.get(entry,level)<level
-		kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4],down,home,"POKEMON_CENTER" in loaded)
-		if "PEWTER_CITY_MUSEUM" in loaded:
+		var down=routes[entry].down
+		var hole=kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4],down,home,"POKEMON_CENTER" in loaded)
+		if hole.has_area(): openings.append(hole)
+		stairs.append(entry.y*width+entry.x)
+		if loaded==Stairs.HIDEOUT:
+			for offset in [1,2]: stairs.append(entry.y*width+entry.x+offset)
+			# Preserve the blocked front wall, but keep the stairwell in view.
+			for offset in 3: stairs.append((entry.y+1)*width+entry.x+offset)
+			var sill=Vector3(entry.x+1.5,0,entry.y+1.5)
+			kit.stamp("box",sill+Vector3.UP*.055,Vector3(3,.11,.93),"635574")
+			kit.stamp("softbox",sill+Vector3.UP*.13,Vector3(3,.055,.94),"9688a0")
+			kit.stamp("box",sill+Vector3(0,.15,-.4),Vector3(2.94,.035,.045),"d9ab71")
+		if "PEWTER_CITY_MUSEUM" in loaded and not down:
 			var apron=Vector3(flight[0]+flight[2]*2.,0,flight[1]+1.)
-			kit.stamp("box",apron+Vector3.UP*.10,Vector3(3,.20,1),"697576")
-			kit.stamp("softbox",apron+Vector3.UP*.22,Vector3(3,.07,1),"beb69e")
-			kit.stamp("box",apron+Vector3.UP*.265,Vector3(2.94,.035,.09),"af7741")
-	terrain.set_meta("stair_count",meta.get("flights",[]).size())
+			kit.stamp("box",apron+Vector3.UP*.032,Vector3(3,.064,.95),"697576")
+			kit.stamp("softbox",apron+Vector3.UP*.08,Vector3(3,.04,.95),"beb69e")
+	for i in ladders:
+		var cell=Vector2i(i%width,int(i/width))
+		if not routes.has(cell): continue
+		var hole=kit.ladder(Vector3(cell.x+.5,0,cell.y+.5),routes[cell].down)
+		if hole.has_area(): openings.append(hole)
+	terrain.set_meta("stair_count",flights.size())
+	terrain.set_meta("openings",openings)
 	var base="6e9867" if outside else "6f7569" if cave else "a9a18e"
-	kit.stamp("box",Vector3(width*.5,-.24,height*.5),Vector3(width+.2,.42,height+.2),base)
+	var extent=Vector2(width,height)
+	var flooring=Stairs.floor_mesh(kit,extent,openings,base)
 	# A low landscape apron hides empty space along map borders, without collisions.
 	if outside: kit.stamp("box",Vector3(width*.5,-.48,height*.5),Vector3(width,.25,height),"739a6d")
 	var ground_image: Image
@@ -236,10 +242,10 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		if not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
 		slice_started=Time.get_ticks_usec()
 	else: ground_image=load_ground(str(meta.ground))
-	var ground=MeshInstance3D.new(); var plane=PlaneMesh.new(); plane.size=Vector2(width,height)
+	var ground=MeshInstance3D.new(); ground.name="MapFloor"
 	var surface=StandardMaterial3D.new(); surface.albedo_texture=ImageTexture.create_from_image(ground_image); surface.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; surface.roughness=1
-	ground.mesh=plane; ground.material_override=kit.art.ground(surface.albedo_texture) if home else surface; ground.position=Vector3(width*.5,GROUND_Y,height*.5); terrain.add_child(ground)
-	if outside or cave: ground.material_override=kit.art.terrain_finish(surface.albedo_texture,plane.size,cave)
+	ground.mesh=flooring; ground.material_override=kit.art.ground(surface.albedo_texture) if home else surface; ground.position=Vector3(width*.5,GROUND_Y,height*.5); terrain.add_child(ground)
+	if outside or cave: ground.material_override=kit.art.terrain_finish(surface.albedo_texture,extent,cave)
 	# Exhibit footprints come from the source museum layout.
 	var exhibit_cells={}
 	for display in meta.get("exhibits",[]):
@@ -281,6 +287,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		if exit_trim.has(i): continue
 		if not outside and not cave and tile in [0x1a,0x1b,0x1c]: continue
 		var patch=w.events.patches.get(Vector2i(x,z),{}) if loaded==w.current else {}
+		# The unlocked Game Corner patch also contains five flat stair tiles.
+		# Its collision stays active, but only the single 3D flight is visible.
+		if loaded==Stairs.HIDEOUT and not flights.is_empty() and i in stairs: continue
 		if not patch.is_empty():
 			# Patched doors/ice/spinners retain their exact source artwork and collision.
 			patch_plane(p,patch.image,terrain)
@@ -304,7 +313,6 @@ func build_terrain(map_id: String, cooperative: bool=false):
 				continue
 			if z==7 and x in [0,9]: kit.furnishing(p,"plant"); continue
 		if i in ladders:
-			kit.ladder(p)
 			continue
 		if i in stairs and kind!="stairs":
 			if home and z==1 and int(room.cells[i])&0xc00: kind="wall"

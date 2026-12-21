@@ -24,6 +24,7 @@ var flat_zoom=1.0
 var flat_shift=Vector2.ZERO
 var warp_latch=""
 var door_centers={}
+var stair_cache={}
 var view3d=preload("res://kanto_world_3d.gd").new()
 
 func install(adventure):
@@ -495,6 +496,35 @@ func tests():
 	a.dialog=old_dialog
 	a.save_allowed=old_save_allowed
 
+func stair_routes(id: String) -> Dictionary:
+	var revealed=id==view3d.Stairs.HIDEOUT and events.done("poster")
+	var key=id+"#open" if revealed else id
+	if not stair_cache.has(key):
+		stair_cache[key]=view3d.Stairs.routes(id,maps[id],events.catalog[id],revealed)
+	return stair_cache[key]
+
+func draw_stair_signs():
+	if a.dialog!="" or scenes.active or a.modal!="": return
+	if view3d.enabled and (view3d.loaded!=current or not view3d.active): return
+	var routes=stair_routes(current)
+	for cell in routes:
+		var at=(Vector2(cell)+Vector2(.5,.5))*TILE
+		if at.distance_squared_to(a.position_world)>TILE*TILE*3.5*3.5: continue
+		var info=routes[cell]
+		var p=view3d.screen_point(at,1.3 if info.ladder and not info.down else 1.) if view3d.enabled else flat_origin()+at*flat_zoom-Vector2(0,39)
+		if routes.has(cell+Vector2i.RIGHT): p.x-=5.
+		if routes.has(cell+Vector2i.LEFT): p.x+=5.
+		p=p.round()
+		if not Rect2(40,128,1200,644).has_point(p): continue
+		var tint=Color("ffcc81") if info.down else Color("83ead9")
+		var width=ceilf(a.font.get_string_size(info.label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+29.
+		var corner=p-Vector2(roundf(width*.5),25)
+		a.draw_style_box(view3d.bubble(),Rect2(corner,Vector2(width,23)))
+		var tip=corner+Vector2(11,11)
+		var dy=3 if info.down else -3
+		a.draw_polyline(PackedVector2Array([tip+Vector2(-5,-dy),tip+Vector2(0,dy),tip+Vector2(5,-dy)]),tint,2.4,true)
+		a.words(info.label,corner+Vector2(21,17),14,Color("fff8e8"))
+
 func draw():
 	if view3d.enabled:
 		view3d.draw()
@@ -505,6 +535,7 @@ func draw():
 		a.draw_texture_rect(textures[current],Rect2(Vector2.ZERO,size()),false)
 		events.draw()
 		for door in room().warps:
+			if stair_routes(current).has(Vector2i(door.x,door.y)) or (current==view3d.Stairs.HIDEOUT and door.dest_map=="MAP_ROCKET_HIDEOUT_B1F"): continue
 			var p=Vector2(float(door.x)+0.5,float(door.y)+0.5)*TILE
 			if a.position_world.distance_to(p)<TILE*1.5: a.words("ENTER",p+Vector2(-35,-22),14,Color("fff0b0"))
 		for npc in actors():
@@ -547,6 +578,7 @@ func draw():
 			if wander.show_names: a.words(wander.label(p),p.pos+Vector2(-35,22),12)
 		person(a.position_world,"red_normal",true)
 	a.draw_set_transform(Vector2.ZERO)
+	draw_stair_signs()
 	a.draw_rect(Rect2(0,0,1280,90),Color("112b32"))
 	a.words(room().name.replace("_"," / "),Vector2(24,32),24,Color("ffe19a"))
 	a.words("KANTO ADVENTURE / %d badges / %d Poke Balls / $%d / M: local connections"%[a.Finale.badges(a),a.data.balls,a.data.money],Vector2(24,65),16)

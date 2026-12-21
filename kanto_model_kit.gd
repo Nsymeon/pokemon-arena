@@ -259,13 +259,13 @@ func shop_shelf(at: Vector3, width: float=1.0):
 				stamp("box",product+Vector3(0,0,.112),Vector3(.11,.09,.016),"f2ebd5")
 			stamp("box",at+Vector3(x,y+.07,.43),Vector3(.12,.065,.012),"f2ebd5")
 
-func staircase(entry: Vector3, direction: float, length: float, width: float, down: bool, home: bool, center: bool):
+func staircase(entry: Vector3, direction: float, length: float, width: float, down: bool, home: bool, center: bool) -> Rect2:
 	# Keep the landing on the warp and the rest of the flight inside its footprint.
 	var compact=length<=1.0
 	var origin=entry+Vector3(-direction*.46,0,-maxf(0,(width-1.)*.5))
 	var axis=Vector3.RIGHT*direction
 	var run=length-.08
-	var count=maxi(4,roundi(run*3.35))
+	var count=maxi(4,roundi(run*3.15))
 	var pitch=run/count
 	var rise=minf(.91,run*.38)
 	var trim="wood_704832" if home else ("376576" if center else "505966")
@@ -273,24 +273,45 @@ func staircase(entry: Vector3, direction: float, length: float, width: float, do
 	var edge="wood_edbf86" if home else "ddd8bb"
 	var rail="wood_97572f" if home else ("268595" if center else "ab7745")
 	var middle=origin+axis*run*.5
+	if down:
+		var opening=Rect2(middle.x-run*.5,middle.z-width*.5,run,width)
+		var depth=minf(width*.59,run*.42)
+		var lining="503326" if home else ("244557" if center else "363940")
+		var shades=["b27e51","90603e","70462d","533323","372824","251f20"] if home else (
+			["94bec8","7198a8","52798c","39596e","253c50","172738"] if center else
+			["bfb7a5","97958a","777971","555957","3b4142","252b31"])
+		# The threshold is flush. Every tread is below zero and the only
+		# exposed trim is a narrow lip running level with the floor.
+		stamp("box",middle-Vector3.UP*(depth+.065),Vector3(run,.12,width),"171d25")
+		for side in [-1,1]:
+			var wall=middle+Vector3(0,0,side*(width*.5-.024))
+			stamp("box",wall-Vector3.UP*depth*.5,Vector3(run,depth,.052),lining)
+			stamp("softbox",wall+Vector3.UP*.021,Vector3(run+.045,.055,.092),rail)
+			stamp("box",wall+Vector3(0,.046,-side*.032),Vector3(run,.012,.022),edge)
+			var end=middle+axis*side*(run*.5-.016)
+			stamp("box",end-Vector3.UP*depth*.5,Vector3(.034,depth,width-.096),lining)
+			stamp("softbox",end+Vector3.UP*.012,Vector3(.065,.031,width-.07),edge if side<0 else trim)
+		for step in count:
+			var t=float(step)/(count-1)
+			var h=-lerpf(.035,depth,t)
+			var p=origin+axis*(step+.5)*pitch
+			var shade=shades[roundi(t*5)]
+			stamp("box",p+Vector3.UP*(h-.125),Vector3(pitch,.18,width-.10),lining)
+			stamp("box",p+Vector3.UP*(h-.018),Vector3(pitch-.006,.036,width-.105),shade)
+			stamp("box",p+axis*(pitch*.5-.018)+Vector3.UP*(h+.006),Vector3(.029,.013,width-.11),edge if step==0 else shades[maxi(0,roundi(t*5)-1)])
+		return opening
 	stamp("contact_plane",middle+Vector3.UP*.016,Vector3(run+.45,1,width+.52),"contact_shadow")
-	stamp("box",middle+Vector3.UP*.027,Vector3(run,.044,width),"262e35" if down else trim)
+	stamp("box",middle+Vector3.UP*.027,Vector3(run,.044,width),trim)
 	for step in count:
 		var t=float(step)/(count-1)
 		var p=origin+axis*(step+.5)*pitch
-		var h=.07+(.12*(1.-t) if down else rise*t)
-		var surface=tread
-		# A recessed stairwell recedes into shadow rather than rising on both floors.
-		if down and step>0:
-			surface=["827463","60584f","413f3c","272c30"][mini(3,int(t*4))] if home else ["718991","536973","3e505b","273641"][mini(3,int(t*4))]
+		var h=.07+rise*t
 		stamp("box",p+Vector3.UP*h*.5,Vector3(pitch-.006,h,width-.095),trim)
-		stamp("box",p+Vector3.UP*(h+.017),Vector3(pitch-.012,.034,width-.09),surface)
-		stamp("box",p-axis*(pitch*.5-.021)+Vector3.UP*(h+.036),Vector3(.036,.015,width-.10),edge if not down or step==0 else trim)
-	var start_h=.19 if down else .07
-	var climb=-.12 if down else rise
+		stamp("box",p+Vector3.UP*(h+.017),Vector3(pitch-.012,.034,width-.09),tread)
+		stamp("box",p-axis*(pitch*.5-.021)+Vector3.UP*(h+.036),Vector3(.036,.015,width-.10),edge)
 	for side in [-1,1]:
-		var base=origin+axis*pitch*.5+Vector3(0,start_h,side*(width*.5-.044))
-		var delta=axis*(run-pitch)+Vector3.UP*climb
+		var base=origin+axis*pitch*.5+Vector3(0,.07,side*(width*.5-.044))
+		var delta=axis*(run-pitch)+Vector3.UP*rise
 		var hand_height=.16 if compact else .37
 		var posts=2 if compact else 4
 		for i in posts:
@@ -298,10 +319,11 @@ func staircase(entry: Vector3, direction: float, length: float, width: float, do
 			stamp("softbox",foot+Vector3.UP*hand_height*.5,Vector3(.075,hand_height+.08,.075),trim)
 			if not compact and i in [0,posts-1]:
 				stamp("softbox",foot+Vector3.UP*(hand_height+.035),Vector3(.115,.095,.115),edge)
-		var slope=Basis(Vector3.BACK,direction*atan2(climb,run-pitch))
+		var slope=Basis(Vector3.BACK,direction*atan2(rise,run-pitch))
 		for offset in [.01,hand_height]:
 			var frame=slope*Basis.from_scale(Vector3(delta.length()+.14,.073,.085))
 			stamp_pose("softbox",Transform3D(frame,base+delta*.5+Vector3.UP*offset),rail if offset>0.02 else trim)
+	return Rect2()
 
 func stone_steps(at: Vector3, width: float):
 	for step in 4:
@@ -553,10 +575,22 @@ func exhibit(at: Vector3, size: Vector2, subject: String):
 			if subject=="aerodactyl":
 				for finger in range(3): stamp("softbox",at+Vector3(-.5+finger*.4,.77,side*.65),Vector3(.09,.09,.9),bone,side*(.5+finger*.3))
 
-func ladder(at: Vector3):
-	stamp("box",at+Vector3(0,.02,0),Vector3(.82,.035,.9),"353e43")
-	for side in [-1,1]: stamp("softbox",at+Vector3(side*.32,.09,0),Vector3(.08,.09,.96),"c9ad7b")
-	for rung in range(5): stamp("softbox",at+Vector3(0,.1,-.36+rung*.18),Vector3(.69,.07,.065),"e4c993")
+func ladder(at: Vector3, down: bool) -> Rect2:
+	if not down:
+		stamp("contact_plane",at+Vector3.UP*.02,Vector3(1.,1,.86),"contact_shadow")
+		var slope=Basis(Vector3.RIGHT,-.21)
+		for side in [-1,1]:
+			stamp_pose("softbox",Transform3D(slope*Basis.from_scale(Vector3(.095,1.35,.105)),at+Vector3(side*.32,.65,-.13)),"aa7848")
+		for rung in 5: stamp("softbox",at+Vector3(0,.14+rung*.25,-.025-rung*.053),Vector3(.72,.08,.105),"e7c68a")
+		return Rect2()
+	stamp("box",at-Vector3.UP*.66,Vector3(.91,.10,.94),"26262c")
+	for side in [-1,1]:
+		stamp("box",at+Vector3(side*.427,-.3,0),Vector3(.062,.66,.95),"5b5048")
+		stamp("box",at+Vector3(0,-.3,side*.44),Vector3(.79,.66,.06),"5b5048")
+		stamp("softbox",at+Vector3(side*.31,-.27,-.28),Vector3(.09,.82,.09),"af7c4c")
+	for rung in 4:
+		stamp("softbox",at+Vector3(0,.035-rung*.17,-.28),Vector3(.68,.075,.09),["efce8d","c49861","906846","634837"][rung])
+	return Rect2(at.x-.45,at.z-.47,.9,.94)
 
 func shore(at: Vector3, direction: Vector2i):
 	var vertical=direction.x!=0

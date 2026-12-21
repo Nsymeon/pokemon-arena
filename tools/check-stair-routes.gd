@@ -1,6 +1,69 @@
 extends SceneTree
+const Stairs=preload("res://kanto_stairs.gd")
+const Kit=preload("res://kanto_model_kit.gd")
 # Exercise the physical tile at the end of each rendered flight, in both directions.
 func _initialize(): run.call_deferred()
+
+func audit(c, w, catalog):
+	var paths={}
+	var stair_count=0; var ladder_count=0; var down_count=0
+	for id in w.maps:
+		paths[id]=Stairs.routes(id,w.maps[id],w.events.catalog[id],true)
+	for id in w.maps:
+		var room=w.maps[id]; var routes=paths[id]; var meta=catalog[id]
+		if routes.is_empty() and meta.flights.is_empty() and meta.ladders.is_empty(): continue
+		var kit=Kit.new(); var seen={}; var holes=[]
+		for f in Stairs.flights(meta,routes,id):
+			var cell=Vector2i(f[0],f[1])
+			c.check(not seen.has(cell) and not routes[cell].ladder,"Unique stair anchor "+id)
+			seen[cell]=true; stair_count+=1
+			var cut=kit.staircase(Vector3(f[0],0,f[1]),f[2],f[3],f[4],routes[cell].down,"HOUSE" in id,"POKEMON_CENTER" in id)
+			c.check(cut.has_area()==routes[cell].down,"Only downward stairs cut the floor "+id)
+			if cut.has_area(): holes.append(cut)
+		for value in meta.ladders:
+			var i=int(value); var cell=Vector2i(i%int(room.width),int(i/int(room.width)))
+			c.check(not seen.has(cell) and routes[cell].ladder,"Unique ladder anchor "+id)
+			seen[cell]=true; ladder_count+=1
+			var cut=kit.ladder(Vector3(cell.x+.5,0,cell.y+.5),routes[cell].down)
+			c.check(cut.has_area()==routes[cell].down,"Only downward ladders cut the floor "+id)
+			if cut.has_area(): holes.append(cut)
+		c.check(seen.size()==routes.size(),"One model per stair or ladder "+id)
+		for door in room.warps:
+			var cell=Vector2i(door.x,door.y)
+			if not routes.has(cell): continue
+			var route=routes[cell]
+			c.check(w.center_door(door,id),"The rendered entrance is active "+id)
+			var back=w.maps[route.dest].warps[int(door.dest_warp_id)]
+			var other=paths[route.dest].get(Vector2i(back.x,back.y),{})
+			if route.dest not in ["MAP_ROUTE4","MAP_ROUTE10"]:
+				c.check(other.get("dest")==id and other.down!=route.down,"Opposite direction on the return trip "+id)
+			var contains=holes.any(func(rect):return rect.has_point(Vector2(cell)+Vector2(.5,.5)))
+			c.check(contains==route.down,"Opening matches its entrance "+id)
+		if holes.is_empty(): continue
+		down_count+=holes.size()
+		var size=Vector2(room.width,room.height); var expected=size.x*size.y
+		for hole in holes:
+			c.check(Rect2(Vector2.ZERO,size).encloses(hole),"Cut stays in map "+id)
+			expected-=hole.get_area()
+		var mesh=Stairs.floor_mesh(kit,size,holes,"a9a18e")
+		var vertices=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var area=0.
+		for index in range(0,vertices.size(),3):
+			var cross=(vertices[index+1]-vertices[index]).cross(vertices[index+2]-vertices[index])
+			c.check(cross.y<0,"Floor triangles face up "+id)
+			area+=cross.length()*.5
+		c.check(absf(area-expected)<.01,"No missing floor or overlapping cuts "+id)
+	c.check(stair_count==162 and ladder_count==142 and down_count==151,"All floor changes present")
+	print("STAIR AUDIT: ",stair_count," stairs / ",ladder_count," ladders / ",down_count," openings")
+
+func snapshot(a, id, pos, name):
+	var w=a.world
+	w.scenes.reset(); a.clear_ui(); a.dialog=""; a.visible=true
+	w.current=id; w.events.refresh()
+	a.position_world=w.walkable(pos*w.TILE,true); w.update_camera()
+	for i in 8: await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://captures/stair-hud-"+name+".png")
 
 func run():
 	create_timer(90).timeout.connect(func(): push_error("Stair test timed out"); quit(2))
@@ -24,6 +87,7 @@ func run():
 	var render=DisplayServer.get_name()!="headless"
 	w.view3d.enabled=render
 	var catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/kanto/world-3d.json"))
+	audit(c,w,catalog)
 	DirAccess.make_dir_recursive_absolute("res://captures")
 	var count=0
 	for building in ["PALLET_TOWN_PLAYERS_HOUSE","VIRIDIAN_CITY_POKEMON_CENTER","PEWTER_CITY_MUSEUM"]:
@@ -55,5 +119,19 @@ func run():
 		for i in 6: await process_frame
 		await RenderingServer.frame_post_draw
 		w.view3d.viewport.get_texture().get_image().save_png("res://captures/stair-cerulean.png")
+		await snapshot(a,"MAP_PALLET_TOWN_PLAYERS_HOUSE_2F",Vector2(7.5,4.5),"home")
+		await snapshot(a,"MAP_VIRIDIAN_CITY_POKEMON_CENTER_2F",Vector2(3.5,6.5),"center")
+		await snapshot(a,"MAP_SILPH_CO_2F",Vector2(29.5,4.5),"silph")
+		await snapshot(a,"MAP_CELADON_CITY_CONDOMINIUMS_2F",Vector2(12.5,5.5),"celadon")
+		await snapshot(a,"MAP_MT_MOON_1F",Vector2(7.5,8.5),"cave")
+		await snapshot(a,"MAP_MT_MOON_B1F",Vector2(4.5,4.5),"climb")
+		await snapshot(a,Stairs.HIDEOUT,Vector2(13.5,2.5),"hidden")
+		c.check(w.view3d.terrain.get_meta("stair_count")==0,"Secret stair starts hidden")
+	c.check(w.stair_routes(Stairs.HIDEOUT).is_empty(),"No marker for hidden passage")
+	w.events.finish("poster")
+	c.check(w.stair_routes(Stairs.HIDEOUT).size()==1,"Poster reveals one stair")
+	if render:
+		await snapshot(a,Stairs.HIDEOUT,Vector2(13.5,2.5),"revealed")
+		c.check(w.view3d.terrain.get_meta("stair_count")==1,"One unlocked flight replaces flat patch")
 	print("STAIR ROUTES: ",c.test_failures," / ",count," crossings")
 	quit(0 if c.test_failures.is_empty() else 1)
