@@ -3,6 +3,7 @@ signal stream_step
 # The 3D scene is a view of kanto_world; all authoritative state stays in 2D tiles.
 const Kit=preload("res://kanto_model_kit.gd")
 const Stairs=preload("res://kanto_stairs.gd")
+const Interiors=preload("res://kanto_interiors.gd")
 const GROUND_Y=0.005
 const CUTAWAY_RIM_TOP=0.08
 const BASE_TOP=-0.03
@@ -246,6 +247,8 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var surface=StandardMaterial3D.new(); surface.albedo_texture=ImageTexture.create_from_image(ground_image); surface.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; surface.roughness=1
 	ground.mesh=flooring; ground.material_override=kit.art.ground(surface.albedo_texture) if home else surface; ground.position=Vector3(width*.5,GROUND_Y,height*.5); terrain.add_child(ground)
 	if outside or cave: ground.material_override=kit.art.terrain_finish(surface.albedo_texture,extent,cave)
+	elif Interiors.theme(loaded)!="" and not ("ROOF" in loaded or "ELEVATOR" in loaded):
+		ground.material_override=kit.art.interior_floor(extent,Interiors.floor_style(loaded))
 	# Exhibit footprints come from the source museum layout.
 	var exhibit_cells={}
 	for display in meta.get("exhibits",[]):
@@ -258,6 +261,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	if not outside and not cave:
 		for door in room.warps:
 			if int(door.y)==height-2 and w.center_door(door,map_id): exit_trim[(height-1)*width+int(door.x)]=true
+		if not home and loaded!="MAP_VIRIDIAN_CITY_SCHOOL":
+			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],stairs+ladders+exit_trim.keys()+exhibit_cells.keys())
+			Interiors.build(kit,loaded,room,merged)
 	if "POKEMON_CENTER" in loaded or "LAB" in loaded or "MART" in loaded or home:
 		for i in room.cells.size():
 			if exit_trim.has(i): continue
@@ -431,6 +437,10 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	for door in room.warps:
 		if not outside:
 			if not w.center_door(door,map_id) or int(door.y)*width+int(door.x) in stairs+ladders or cave: continue
+			if int(door.y)==height-1 and int(room.cells[int(door.y)*width+int(door.x)])&1023 in [0x1a,0x1c]: continue
+			# Teleport pads already have floor art. Elevators have their own doors.
+			var behavior=int(w.events.catalog[loaded].behavior[int(door.y)*width+int(door.x)])
+			if behavior==0x67 or (behavior==0x69 and Interiors.theme(loaded)!=""): continue
 			var p=Vector3(float(door.x)+.5,.045,float(door.y)+.5)
 			kit.doorway(p,not ("MART" in loaded or "POKEMON_CENTER" in loaded),.94)
 	for batch in kit.batches.keys():
@@ -478,11 +488,18 @@ func move_actor(node: Node3D, pos: Vector2, look: Vector2, walking: bool):
 		node.set_meta("facing_ready",true)
 	character_pose.pose(node,phase,blend)
 
+func item_height(item) -> float:
+	if Interiors.theme(loaded)!="":
+		var cell=int(item.y)*int(w.room().width)+int(item.x)
+		if (int(w.room().cells[cell])&0xc00)!=0: return 1.07
+	return .22
+
 func sync_actors():
 	var alive={"player":true}; labels.clear()
 	ensure_actor("player",a.position_world,"player",w.heading,w.stepping or (w.scenes.active and not w.scenes.sequence.is_empty() and w.scenes.sequence[w.scenes.index].has("player_from")),true)
 	for npc in w.actors():
 		var identity=str(npc.get("graphics_id","")); var key=str(npc.get("script",identity))+str(npc.get("local_id",""))
+		if identity=="0" and npc.get("movement_type","")=="MOVEMENT_TYPE_INVISIBLE": continue
 		if identity.contains("TOWN_MAP"):
 			alive[key]=true
 			if not actors.has(key):
@@ -518,7 +535,7 @@ func sync_actors():
 					kit.shape(node,"box",Vector3(.11,1,.2),Vector3(.12,.015,.03),"344752")
 					kit.shape(node,"box",Vector3(.11,1,.2),Vector3(.03,.015,.12),"344752")
 				elif identity.contains("ITEM_BALL"):
-					kit.pokeball(Vector3(0,1.07 if "OAKS_LAB" in loaded else .22,0),.36); kit.flush(node)
+					kit.pokeball(Vector3(0,1.07 if "OAKS_LAB" in loaded else item_height(npc),0),.36); kit.flush(node)
 				else:
 					kit.shape(node,"rock",Vector3(0,.19,0),Vector3(.55,.32,.48),"c4a173" if not identity.contains("AMBER") else "d79947")
 					for mark in 14:
@@ -601,7 +618,7 @@ func sync_props():
 			kit.stamp("softbox",at+Vector3(0,.82,.445),Vector3(.55,.2,.035),"81c7bf")
 	for item in w.events.catalog[loaded].items:
 		if w.events.done(loaded+"item"+str(item.id)): continue
-		var p=Vector3(float(item.x)+.5,.2,float(item.y)+.5)
+		var p=Vector3(float(item.x)+.5,item_height(item),float(item.y)+.5)
 		kit.pokeball(p,.42)
 	kit.flush(props)
 

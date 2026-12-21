@@ -201,6 +201,50 @@ void fragment(){ float check=mod(floor(p.x*6.)+floor(p.z*6.),2.); ALBEDO=mix(vec
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	return null
 
+var floor_shader: Shader
+func interior_floor(extent: Vector2, style: int) -> Material:
+	if floor_shader==null:
+		floor_shader=Shader.new()
+		floor_shader.code="""shader_type spatial;
+uniform vec2 extent;
+uniform int style;
+void fragment(){
+ vec2 p=UV*extent;
+ vec2 q=abs(fract(p)-.5);
+ float edge=max(q.x,q.y);
+ float grain=sin(p.x*77.+sin(p.y*8.))*sin(p.y*53.);
+ float seam=smoothstep(.467,.5,edge);
+ vec3 base;
+ if(style==0){
+  float band=smoothstep(.395,.432,edge)*(1.-smoothstep(.435,.46,edge));
+  base=mix(vec3(.395,.63,.64),vec3(.30,.53,.58),mod(floor(p.x)+floor(p.y),2.)*.38);
+  base*=1.-seam*.23+band*.10;
+ }else if(style==1 || style==2){
+  float diamond=abs(q.x+q.y-.5);
+  float stitching=1.-smoothstep(.008,.045,diamond);
+  float knot=1.-smoothstep(.03,.07,length(q-vec2(.5,0.)));
+  base=style==1 ? vec3(.105,.215,.36) : vec3(.43,.13,.115);
+  base*=1.+stitching*.24+grain*.045;
+  base=mix(base,vec3(.88,.63,.29),knot*.5);
+ }else if(style==3){
+  float path=smoothstep(9.,14.,p.y+sin(p.x*1.6)*.3)*(1.-smoothstep(1.7,2.1,abs(p.x-extent.x*.5)));
+  base=mix(vec3(.22,.48,.26),vec3(.67,.51,.24),max(path,smoothstep(15.,16.,p.y)));
+  base*=1.+grain*.08+sin(p.y*3.+cos(p.x*5.))*.032;
+ }else{
+  float grain2=sin(55.*p.x+sin(2.5*p.y)+sin(p.x*31.));
+  base=vec3(.67,.435,.235)*(1.-seam*.11+.032*grain2+.042*sin(floor(p.x)*4.));
+ }
+ ALBEDO=base*(1.+grain*.013);
+ ROUGHNESS=style==0 ? .55 : .93;
+ SPECULAR=.21;
+}
+"""
+	var mat=ShaderMaterial.new()
+	mat.shader=floor_shader
+	mat.set_shader_parameter("extent",extent)
+	mat.set_shader_parameter("style",style)
+	return mat
+
 var soil_shader: Shader
 
 func terrain_finish(texture: Texture2D, extent: Vector2, cave: bool) -> Material:

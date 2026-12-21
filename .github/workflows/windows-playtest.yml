@@ -134,6 +134,7 @@ jobs:
         run: |
           $checks = @(
             @('check-stair-routes.gd', 'STAIR ROUTES: \[\] / 6 crossings'),
+            @('check-interiors.gd', 'INTERIORS: \[\]'),
             @('check-wandering.gd', 'WANDERING CHECK: \[\]'),
             @('check-campaign-journey.gd', 'CAMPAIGN JOURNEY CHECK: \[\]'),
             @('check-puzzle-paths.gd', 'PUZZLE PATH CHECK: \[\]'),
