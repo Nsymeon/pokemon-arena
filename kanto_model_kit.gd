@@ -534,6 +534,40 @@ func stair_tile(at: Vector3, column: int=0, columns: int=1, front_rail: bool=fal
 		var basis=Basis(Vector3.BACK,atan2(.75,columns))*Basis.from_scale(Vector3(sqrt(1.+pow(.75/columns,2)),.065,.09))
 		stamp_pose("softbox",Transform3D(basis,at+Vector3(0,height+.36,side*.46)),"wood_c6a271")
 
+func front_door(at: Vector3, glass: bool, home: bool):
+	# The threshold occupies the cutaway wall. Only the mat extends onto
+	# the playable tile, leaving the player and the approach visible.
+	var rim="wood_80563c" if home else "52646c"
+	var edge="wood_e9bc7a" if home else "c3d3cc"
+	for side in [-1,1]:
+		var jamb=at+Vector3(side,0,0)
+		stamp("box",jamb+Vector3.UP*.045,Vector3(1,.15,1),"404e4e")
+		stamp("box",jamb+Vector3.UP*.135,Vector3(1,.03,1),rim)
+		stamp("box",jamb+Vector3(0,.154,-.41),Vector3(1,.012,.07),edge)
+		var post=at+Vector3(side*.57,0,-.23)
+		stamp("box",post+Vector3.UP*.15,Vector3(.14,.30,.53),rim)
+		stamp("softbox",post+Vector3.UP*.32,Vector3(.17,.05,.56),edge)
+	stamp("box",at+Vector3.UP*.016,Vector3(1,.045,1),rim)
+	stamp("box",at+Vector3(0,.052,-.38),Vector3(1,.034,.18),edge)
+	var mat=at+Vector3(0,.028,-.98)
+	stamp("softbox",mat,Vector3(.95,.04,.84),"673d30" if home else "243746")
+	stamp("box",mat+Vector3.UP*.024,Vector3(.84,.018,.73),"b95e42" if home else "367581")
+	for side in [-1,1]:
+		var beam=Basis(Vector3.UP,side*.54)*Basis.from_scale(Vector3(.29,.018,.062))
+		stamp_pose("box",Transform3D(beam,mat+Vector3(side*.108,.042,.045)),"ffedbd")
+	if glass: doorway(at+Vector3(0,.04,-.18),false,.94)
+
+func rear_passage(at: Vector3):
+	# The back door is on the wall behind its walkable trigger.
+	var frame=at+Vector3(0,0,-.41)
+	stamp("box",frame+Vector3.UP*.65,Vector3(.92,1.30,.09),"3c3031")
+	for side in [-1,1]:
+		stamp("box",frame+Vector3(side*.435,.66,.07),Vector3(.095,1.32,.16),"wood_9b6239")
+	stamp("box",frame+Vector3(0,1.31,.08),Vector3(1,.11,.21),"wood_dcb681")
+	stamp("box",at+Vector3(0,.018,.025),Vector3(.82,.035,.94),"wood_9c734c")
+	for i in 3:
+		stamp("box",at+Vector3(0,.044,.39-i*.23),Vector3(.82,.02,.055),"ddb685")
+
 func doorway(at: Vector3, wood: bool=false, span: float=1.0):
 	# The front wall is cut away in homes; a threshold reads as an exit without
 	# freestanding glass panels hiding the player and the room.

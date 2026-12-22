@@ -8,6 +8,8 @@ func audit(c,w):
 	var count=0
 	var total=0
 	var classified=0
+	var exits=0
+	var jambs=0
 	var missed={}
 	for id in w.maps:
 		var meta=catalog[id]
@@ -31,6 +33,17 @@ func audit(c,w):
 		for warp in room.warps:
 			reserved[int(warp.y)*width+int(warp.x)]=true
 			c.check(not roles.has(int(warp.y)*width+int(warp.x)),"Preserve entrances "+id)
+			if int(warp.y)!=int(room.height)-2 or int(events.behavior[int(warp.y)*width+int(warp.x)])!=0x65: continue
+			exits+=1
+			c.check(w.center_door(warp,id),"Marked doorway is active "+id)
+			c.check((int(room.cells[(int(warp.y)-1)*width+int(warp.x)])&0xc00)==0,"Clear landing "+id)
+			for dx in [-1,0,1]:
+				var backing=(int(room.height)-1)*width+int(warp.x)+dx
+				c.check((int(room.cells[backing])&0xc00)!=0,"Frame never covers walkable floor "+id)
+			for other in room.warps:
+				if other==warp or not w.same_exit(other,warp): continue
+				jambs+=1
+				c.check(not w.center_door(other,id),"No exit through frame "+id+" "+str(other.x))
 		for patch in events.get("patches",{}).values():
 			for edit in patch:
 				reserved[int(edit.y)*width+int(edit.x)]=true
@@ -72,6 +85,8 @@ func audit(c,w):
 	c.check(total>=256 and missed.is_empty(),"Missing room roles "+str(missed.keys().slice(0,12)))
 	print("ROOM AUDIT: ",total," interiors / ",classified," assigned tiles / ",missed.size()," unresolved")
 	print("INTERIOR THEMES: ",count)
+	c.check(exits==150 and jambs>150,"All marked front doors and their side tiles")
+	print("DOOR AUDIT: ",exits," front exits / ",jambs," inactive side tiles")
 
 # Optional visual pass. Frame each whole room, including corners outside the
 # normal follow camera. Each 4x8 contact sheet has a matching map index.
@@ -149,6 +164,8 @@ func run():
 		await snapshot(a,"VIRIDIAN_CITY_MART",Vector2(5.5,4.5),"mart")
 		await snapshot(a,"PALLET_TOWN_PROFESSOR_OAKS_LAB",Vector2(6.5,6.5),"lab")
 		await snapshot(a,"CERULEAN_CITY_HOUSE1",Vector2(5.5,4.5),"house")
+		await snapshot(a,"PALLET_TOWN_PLAYERS_HOUSE_1F",Vector2(6.5,5.5),"home")
+		await snapshot(a,"CELADON_CITY_DEPARTMENT_STORE_1F",Vector2(6.5,11.5),"store-entrances")
 		await snapshot(a,"VERMILION_CITY_GYM",Vector2(5.5,11.5),"vermilion")
 		await snapshot(a,"SSANNE_1F_ROOM1",Vector2(3.5,4.5),"cabin")
 		await snapshot(a,"CINNABAR_ISLAND_POKEMON_LAB_ENTRANCE",Vector2(14.5,7.5),"cinnabar")

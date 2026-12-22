@@ -34,12 +34,12 @@ func build(k, config: Dictionary, identity: String) -> Node3D:
 		k.shape(arm,"ball",Vector3(side*-.045,-.31,.1),Vector3(.065,.09,.08),skin)
 	k.shape(root,"torso",Vector3(0,.72,0),Vector3(.58,.6,.44),shirt)
 	k.shape(root,"cylinder",Vector3(0,1.02,0),Vector3(.2,.16,.2),skin)
-	k.shape(root,"box",Vector3(0,.49,.21),Vector3(.4,.035,.035),"eee3cf")
+	k.shape(root,"box",Vector3(0,.49,.17),Vector3(.36,.035,.055),"eee3cf")
 	if oak or scientist:
-		k.shape(root,"box",Vector3(0,.78,.235),Vector3(.21,.42,.025),"a69379")
+		k.shape(root,"box",Vector3(0,.78,.20),Vector3(.21,.42,.055),"a69379")
 		for side in [-1,1]:
-			var lapel=k.shape(root,"box",Vector3(side*.115,.88,.26),Vector3(.13,.29,.03),"fffaed"); lapel.rotation.z=side*-.23
-			k.shape(root,"box",Vector3(side*.18,.61,.235),Vector3(.13,.1,.025),"d3cfc5")
+			var lapel=k.shape(root,"box",Vector3(side*.115,.88,.202),Vector3(.13,.29,.065),"fffaed"); lapel.rotation.z=side*-.23
+			k.shape(root,"box",Vector3(side*.17,.61,.16),Vector3(.13,.1,.06),"d3cfc5")
 	elif nurse:
 		k.shape(root,"torso",Vector3(0,.57,0),Vector3(.63,.3,.46),shirt)
 		k.shape(root,"ball",Vector3(0,.69,.22),Vector3(.35,.42,.055),"f8f0df")
@@ -48,8 +48,8 @@ func build(k, config: Dictionary, identity: String) -> Node3D:
 			k.shape(root,"box",Vector3(part[0],part[1],.235),Vector3(part[2],part[3],.025),"d84e61")
 		var stroke=k.shape(root,"box",Vector3(.045,.67,.235),Vector3(.04,.15,.025),"d84e61"); stroke.rotation.z=.5
 	else:
-		k.shape(root,"box",Vector3(0,.78,.225),Vector3(.018,.4,.018),"dedbcf")
-		for side in [-1,1]: k.shape(root,"box",Vector3(side*.14,.87,.22),Vector3(.12,.035,.025),"d8d8cb")
+		k.shape(root,"box",Vector3(0,.78,.196),Vector3(.018,.4,.052),"dedbcf")
+		for side in [-1,1]: k.shape(root,"box",Vector3(side*.14,.87,.175),Vector3(.12,.035,.05),"d8d8cb")
 	# Round head, inset anime eyes and small ears, without protruding eyeballs.
 	var head=Node3D.new(); head.name="Head"; root.add_child(head)
 	k.shape(head,"ball",Vector3(0,1.4,0),Vector3(.91,.86,.79),skin)
@@ -93,7 +93,9 @@ func build(k, config: Dictionary, identity: String) -> Node3D:
 		k.shape(head,"ball",Vector3(0,1.77,.36),Vector3(.19,.15,.025),"f2e9d8")
 		k.shape(root,"ball",Vector3(0,.78,-.28),Vector3(.45,.52,.22),"ac8259")
 		k.shape(root,"box",Vector3(0,.69,-.405),Vector3(.3,.17,.04),"c49d70")
-		for side in [-1,1]: k.shape(root,"box",Vector3(side*.20,.81,.21),Vector3(.055,.34,.035),"997454")
+		for side in [-1,1]:
+			k.shape(root,"box",Vector3(side*.18,.81,.15),Vector3(.055,.34,.092),"997454")
+			k.shape(root,"box",Vector3(side*.18,.965,-.02),Vector3(.055,.06,.37),"997454")
 	# Rotate the head around its neck, not around the character's feet.
 	head.position.y=1.4
 	for child in head.get_children(): child.position.y-=1.4

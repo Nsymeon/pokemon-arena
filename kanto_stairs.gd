@@ -27,7 +27,16 @@ static func routes(id: String, room: Dictionary, events: Dictionary, poster: boo
 		var down=(int(room.cells[i])&1023) in [0x285,0x2af] if ladder else roof_exit or code in [0x6b,0x6e,0x6f]
 		var label=floor_label(door.dest_map)
 		if label=="" or "_STAIRS" in door.dest_map: label="Down" if down else "Up"
-		result[cell]={"dest":door.dest_map,"label":label,"down":down,"ladder":ladder}
+		var route={"dest":door.dest_map,"label":label,"down":down,"ladder":ladder}
+		# Side stairs use a single entrance plus two solid tiles. The
+		# direction of the run is independent of the change in elevation.
+		if code in [0x6c,0x6d,0x6e,0x6f]:
+			var side=-1 if code in [0x6d,0x6f] else 1
+			var far=cell.x+side*2
+			if far>=0 and far<int(room.width) and (int(room.cells[i+side])&0xc00) and (int(room.cells[i+side*2])&0xc00):
+				var occupied=room.warps.any(func(other):return other.y==cell.y and int(other.x-cell.x)*side in [1,2])
+				if not occupied: route["side"]=side
+		result[cell]=route
 	return result
 
 static func flights(meta: Dictionary, routes_by_cell: Dictionary, id: String) -> Array:
@@ -38,6 +47,8 @@ static func flights(meta: Dictionary, routes_by_cell: Dictionary, id: String) ->
 		if seen.has(cell) or not routes_by_cell.has(cell): continue
 		seen[cell]=true
 		if id==HIDEOUT: result.append([flight[0],flight[1],1,2.95,.96])
+		elif not meta.outdoor and not meta.cave and flight[3]<=1 and routes_by_cell[cell].has("side"):
+			result.append([flight[0],flight[1],routes_by_cell[cell].side,2.95,.96])
 		else: result.append(flight)
 	# The roof uses an ordinary door code for the return trip to 5F.
 	if id==ROOF:

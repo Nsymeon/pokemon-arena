@@ -26,6 +26,8 @@ var wild_nodes={}
 var default_size=14.
 var age=0.0
 var character_pose=preload("res://kanto_character_models.gd").new()
+var dialogue_view=preload("res://kanto_dialogue_view.gd").new()
+var scenery=preload("res://kanto_scenery.gd").new()
 var map_cache={}
 var neighbors=[]
 var keep_focus=false
@@ -62,6 +64,7 @@ func preload_neighbor():
 	if not map_cache.has(next.id): await build_terrain(next.id,true)
 	if closing: preloading=false; return
 	if is_instance_valid(map_cache.get(next.id)):
+		scenery.ready_map(next.id)
 		var wanted=w.room().connections.filter(func(link):return link.map==next.id)
 		if loaded==next.id: map_cache[next.id].position=Vector3.ZERO; map_cache[next.id].visible=true
 		elif not wanted.is_empty(): map_cache[next.id].position=connection_offset(loaded,wanted[0]); map_cache[next.id].visible=true
@@ -130,13 +133,7 @@ func _process(dt):
 	elif not neighbors.is_empty(): preload_neighbor()
 	var target=Vector3(a.position_world.x/w.TILE,0,a.position_world.y/w.TILE)
 	kit.update_player(target)
-	var midpoint=w.conversation_target()
-	if midpoint.is_finite():
-		target=Vector3(midpoint.x/w.TILE,0,midpoint.y/w.TILE+.55)
-	camera.size=lerpf(camera.size,default_size*(.81 if midpoint.is_finite() else 1.),1.-exp(-dt*6.))
-	focus=focus.lerp(target,1.0-exp(-dt*9.0))
-	camera.position=focus+Vector3(0,22,20)
-	camera.look_at(focus+Vector3(0,0,-1.4))
+	scenery.follow(target)
 	refresh_clock-=dt
 	if refresh_clock<=0:
 		refresh_clock=.12; sync_actors(); sync_props(); queue_nearby_doors()
@@ -149,6 +146,7 @@ func _process(dt):
 		for key in actors:
 			if key=="player" or scene_key=="" or not str(key).begins_with(scene_key): continue
 			if w.scenes.positions.has(scene_key): move_actor(actors[key],w.scenes.positions[scene_key],w.scenes.actor.get("look",Vector2.DOWN),w.scenes.actor.get("walking",false))
+	dialogue_view.update(self,target,dt)
 	a.queue_redraw()
 
 func build():
@@ -163,7 +161,9 @@ func build():
 	sun.light_energy=.65 if outside else .42
 	environment.ambient_light_energy=.31 if outside else .43
 	environment.background_color=Color("a2bca3") if outside else Color("37474b")
-	default_size=14.0 if outside or cave else clampf(w.room().height*.8,11,16)
+	default_size=12. if outside or cave else clampf(w.room().height*.69,9.5,13.8)
+	scenery.reset(self)
+	dialogue_view.reset()
 	camera.size=default_size
 	for node in map_cache.values(): node.visible=false
 	if not map_cache.has(loaded): build_terrain(loaded); map_cache[loaded]=terrain
@@ -175,11 +175,18 @@ func build():
 			if not catalog.has(link.map) or not catalog[link.map].outdoor: continue
 			wanted.append(link.map)
 			var offset=connection_offset(loaded,link)
-			if map_cache.has(link.map): map_cache[link.map].position=offset; map_cache[link.map].visible=true
-			else: neighbors.append({"id":link.map,"offset":offset})
+			if map_cache.has(link.map) and map_cache[link.map].get_meta("ready",false):
+				map_cache[link.map].position=offset; map_cache[link.map].visible=true
+			else:
+				scenery.preview(self,link.map,offset)
+				var pos=a.position_world/w.TILE-Vector2(offset.x,offset.z)
+				var adjacent=w.maps[link.map]
+				var distance=pos.distance_squared_to(pos.clamp(Vector2.ZERO,Vector2(adjacent.width,adjacent.height)))
+				neighbors.append({"id":link.map,"offset":offset,"distance":distance})
+		neighbors.sort_custom(func(l,r):return l.distance<r.distance)
 	for id in map_cache.keys():
 		if id not in wanted and map_cache.size()>7 and map_cache[id].get_meta("ready",false): map_cache[id].queue_free(); map_cache.erase(id)
-	if not keep_focus: focus=Vector3(a.position_world.x/w.TILE,0,a.position_world.y/w.TILE)
+	if not keep_focus: focus=Vector3(a.position_world.x/w.TILE,0,a.position_world.y/w.TILE-1.4)
 	keep_focus=false
 	sync_actors(); sync_props()
 	map_build_ms=Time.get_ticks_msec()-started
@@ -208,8 +215,10 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		var hole=kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4],down,home,"POKEMON_CENTER" in loaded)
 		if hole.has_area(): openings.append(hole)
 		stairs.append(entry.y*width+entry.x)
+		if not outside and not cave:
+			for offset in range(1,roundi(flight[3])):
+				stairs.append(entry.y*width+entry.x+int(flight[2])*offset)
 		if loaded==Stairs.HIDEOUT:
-			for offset in [1,2]: stairs.append(entry.y*width+entry.x+offset)
 			# Preserve the blocked front wall, but keep the stairwell in view.
 			for offset in 3: stairs.append((entry.y+1)*width+entry.x+offset)
 			var sill=Vector3(entry.x+1.5,0,entry.y+1.5)
@@ -261,9 +270,15 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var original_tiles={}
 	if not outside and not cave:
 		for door in room.warps:
-			if int(door.y)==height-2 and w.center_door(door,map_id): exit_trim[(height-1)*width+int(door.x)]=true
+			if not w.front_exit(door,map_id): continue
+			var center=(height-1)*width+int(door.x)
+			for dx in [-1,0,1]: exit_trim[center+dx]=true
+			kit.front_door(Vector3(float(door.x)+.5,0,height-.5),"MART" in loaded or "POKEMON_CENTER" in loaded,home)
 		if loaded!="MAP_VIRIDIAN_CITY_SCHOOL":
-			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],stairs+ladders+exit_trim.keys())
+			var reserved=stairs+ladders+exit_trim.keys()
+			# Only the rear wall, not a second stair, occupies row one behind the bedroom steps.
+			if home: reserved=reserved.filter(func(i):return i<width or i>=2*width)
+			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],reserved)
 			Interiors.build(kit,loaded,room,merged)
 			for edits in w.events.catalog[loaded].get("patches",{}).values():
 				for edit in edits: original_tiles[int(edit.y)*width+int(edit.x)]=true
@@ -359,6 +374,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 					if meta.tiles[next.y*width+next.x]=="cliff": continue
 					kit.stamp_pose("cliff_face",Transform3D(Basis(Vector3.UP,atan2(direction.x,direction.y))*Basis.from_scale(Vector3(1.,1.18,1.)),p),rock_colors[1])
 				kit.stamp("box",p+Vector3(0,1.2,0),Vector3(1.0,.14,1.0),"turf" if not cave else "stone")
+				if outside: scenery.plateau(kit,meta,room,x,z)
 				if cave:
 					kit.stamp("rock_surface",p+Vector3(0,1.27,0),Vector3.ONE,"cave_cap")
 			"stairs":
@@ -430,13 +446,15 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	# Entrances use a clear doorstep marker, matching the original warp tile exactly.
 	for door in room.warps:
 		if not outside:
+			if w.front_exit(door,map_id): continue
 			if not w.center_door(door,map_id) or int(door.y)*width+int(door.x) in stairs+ladders or cave: continue
 			if int(door.y)==height-1 and int(room.cells[int(door.y)*width+int(door.x)])&1023 in [0x1a,0x1c]: continue
 			# Teleport pads already have floor art. Elevators have their own doors.
 			var behavior=int(w.events.catalog[loaded].behavior[int(door.y)*width+int(door.x)])
 			if behavior==0x67 or (behavior==0x69 and Interiors.theme(loaded)!=""): continue
 			var p=Vector3(float(door.x)+.5,.045,float(door.y)+.5)
-			kit.doorway(p,not ("MART" in loaded or "POKEMON_CENTER" in loaded),.94)
+			if behavior==0x60 and door.y==1: kit.rear_passage(p)
+			else: kit.doorway(p,not ("MART" in loaded or "POKEMON_CENTER" in loaded),.94)
 	for batch in kit.batches.keys():
 		kit.flush_batch(terrain,batch)
 		if cooperative and Time.get_ticks_usec()-slice_started>2500:
@@ -463,6 +481,7 @@ func ensure_actor(key: String, pos: Vector2, identity: String, look: Vector2, wa
 		actors[key].free(); actors.erase(key)
 	if not actors.has(key):
 		var node=kit.trainer(config,identity); node.set_meta("appearance",signature); people.add_child(node); actors[key]=node
+		node.set_meta("identity",identity)
 	move_actor(actors[key],pos,look,walking)
 
 func move_actor(node: Node3D, pos: Vector2, look: Vector2, walking: bool):
@@ -476,7 +495,8 @@ func move_actor(node: Node3D, pos: Vector2, look: Vector2, walking: bool):
 	node.set_meta("stride_phase",phase); node.set_meta("stride_blend",blend)
 	node.set_meta("stride_position",pos); node.set_meta("stride_time",now)
 	node.position=Vector3(pos.x/w.TILE,0,pos.y/w.TILE)
-	if look!=Vector2.ZERO:
+	var in_conversation=dialogue_view.partner!="" and (node==actors.get("player") or node==actors.get(dialogue_view.partner))
+	if look!=Vector2.ZERO and not in_conversation:
 		var target=atan2(look.x,look.y)
 		node.rotation.y=lerp_angle(node.rotation.y,target,1.0-exp(-dt*24)) if node.has_meta("facing_ready") else target
 		node.set_meta("facing_ready",true)

@@ -535,6 +535,7 @@ func draw():
 		a.draw_texture_rect(textures[current],Rect2(Vector2.ZERO,size()),false)
 		events.draw()
 		for door in room().warps:
+			if not center_door(door): continue
 			if stair_routes(current).has(Vector2i(door.x,door.y)) or (current==view3d.Stairs.HIDEOUT and door.dest_map=="MAP_ROCKET_HIDEOUT_B1F"): continue
 			var p=Vector2(float(door.x)+0.5,float(door.y)+0.5)*TILE
 			if a.position_world.distance_to(p)<TILE*1.5: a.words("ENTER",p+Vector2(-35,-22),14,Color("fff0b0"))
@@ -708,6 +709,13 @@ func can_talk(at: Vector2) -> bool:
 func warp_key(at: Vector2) -> String:
 	return current+":"+str(floori(at.x/TILE))+":"+str(floori(at.y/TILE))
 
+func front_exit(door: Dictionary, map_id: String) -> bool:
+	var source=maps[map_id]
+	return source.type=="MAP_TYPE_INDOOR" and int(door.y)==int(source.height)-2 and int(events.catalog[map_id].behavior[int(door.y)*int(source.width)+int(door.x)])==0x65
+
+func same_exit(a_door,b_door) -> bool:
+	return a_door.dest_map==b_door.dest_map and str(a_door.dest_warp_id)==str(b_door.dest_warp_id) and absf(a_door.x-b_door.x)<=2 and absf(a_door.y-b_door.y)<=1
+
 func center_door(door: Dictionary, map_id: String="") -> bool:
 	if map_id=="": map_id=current
 	if not door_centers.has(map_id):
@@ -715,9 +723,13 @@ func center_door(door: Dictionary, map_id: String="") -> bool:
 		for candidate in source.warps:
 			var key=Vector2i(candidate.x,candidate.y)
 			if source.type!="MAP_TYPE_INDOOR": allowed[key]=true; continue
-			# Unused FRLG fallback warp below the player's actual doorway.
-			if map_id=="MAP_PALLET_TOWN_PLAYERS_HOUSE_1F" and candidate.y==9: allowed[key]=false; continue
-			var group=source.warps.filter(func(d):return d.y==candidate.y and d.dest_map==candidate.dest_map and str(d.dest_warp_id)==str(candidate.dest_warp_id) and absf(d.x-candidate.x)<=2)
+			# Side warps sometimes sit one row lower, in the door frame.
+			# Prefer the marked south exit over the midpoint of a partial row.
+			var group=source.warps.filter(func(d):return same_exit(d,candidate))
+			if group.any(func(d):return front_exit(d,map_id)):
+				allowed[key]=front_exit(candidate,map_id)
+				continue
+			group=group.filter(func(d):return d.y==candidate.y)
 			group.sort_custom(func(l,r):return l.x<r.x)
 			allowed[key]=candidate==group[int((group.size()-1)/2)]
 		door_centers[map_id]=allowed
@@ -751,8 +763,9 @@ func try_warp(nearby: bool=false, probe: Vector2=Vector2.INF) -> bool:
 			var exit=maps[dest].warps[index]
 			if not center_door(exit,dest):
 				for other in maps[dest].warps:
-					if other.y==exit.y and absf(other.x-exit.x)<=2 and other.dest_map==exit.dest_map and str(other.dest_warp_id)==str(exit.dest_warp_id) and center_door(other,dest): exit=other; break
-			target=Vector2(float(exit.x)+0.5,float(exit.y)+1.5)*TILE
+					if same_exit(other,exit) and center_door(other,dest): exit=other; break
+			var inward=-1 if front_exit(exit,dest) else 1
+			target=Vector2(float(exit.x)+0.5,float(exit.y)+0.5+inward)*TILE
 		if maps[dest].warps.any(func(w): return w.dest_map=="MAP_DYNAMIC"):
 			a.data["world_return"]={"map":current,"x":a.position_world.x,"y":a.position_world.y}
 		enter(dest,target)

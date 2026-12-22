@@ -162,6 +162,12 @@ static func build(kit,id,room,roles: Dictionary):
 	var accent="67d1cd" if cool else "ebbb6a"
 	var used={}
 	var parts=roles.duplicate()
+	# Homes have two source rows for wallpaper and furniture. Keep the
+	# wall in a single plane behind shelves, appliances and windows.
+	if group=="home":
+		for x in width:
+			if parts.get(x)=="wall" and parts.get(width+x)=="wall":
+				parts[width+x]="panel"
 	# Only the sheet on this sales counter changes, not its footprint.
 	if id=="MAP_VIRIDIAN_CITY_MART":
 		for i in room.cells.size():
@@ -172,8 +178,11 @@ static func build(kit,id,room,roles: Dictionary):
 	if group=="clinic":
 		for x in range(1,width-1):
 			if int(room.cells[x])&1023==0x2d3 and parts.get(x-1)=="wall" and parts.get(x+1)=="wall":
+				kit.stamp("box",Vector3(x+.5,.695,.90),Vector3(1,1.39,.18),"plaster_f5ddbf")
 				kit.stamp("box",Vector3(x+.5,1.435,.5),Vector3(1,.09,1),"d88462")
 				kit.stamp("box",Vector3(x+.5,1.49,.07),Vector3(1,.018,.14),trim)
+				kit.stamp("box",Vector3(x+.5,1.37,1.024),Vector3(1,.12,.055),trim)
+				kit.stamp("box",Vector3(x+.5,1.45,.96),Vector3(1,.075,.19),"d7e5df")
 	# Recess the far edge of two-tile dividers so the first walkable row
 	# behind them remains visible from the fixed overhead camera.
 	for i in roles:
@@ -203,7 +212,11 @@ static func build(kit,id,room,roles: Dictionary):
 			for dx in span: used[index+dz*width+dx]=true
 		var p=Vector3(x+span*.5,0,z+depth*.5)
 		var size=Vector2(span,depth)
-		if name in ["wall","sill","base","ledge"]:
+		if name=="panel":
+			kit.stamp("box",p+Vector3(0,.18,0),Vector3(span,.36,.99),"wood_805638")
+			kit.stamp("box",p+Vector3(0,.38,0),Vector3(span,.075,1.03),"wood_c29867")
+			kit.stamp("box",p+Vector3(0,.30,.502),Vector3(span,.035,.025),"e3b976")
+		elif name in ["wall","sill","base","ledge"]:
 			var h=1.48 if name=="wall" else .28 if name=="sill" else .13 if name=="base" else .72
 			if id=="MAP_SAFFRON_CITY_GYM" and name=="ledge": h=.12
 			var body="plaster_bdd1d3" if cool else "plaster_e1d5b9"
@@ -233,7 +246,8 @@ static func build(kit,id,room,roles: Dictionary):
 		if parts.get(i-width)!="wall":
 			kit.stamp("box",face+Vector3(0,1.49,-.93),Vector3(1,.018,.14),trim)
 		if parts.get(i+width)=="wall": continue
-		decorate(kit,id,face,int(room.cells[i])&1023,trim,accent,group)
+		var decor_index=i+width if parts.get(i+width)=="panel" else i
+		decorate(kit,id,face,int(room.cells[decor_index])&1023,trim,accent,group)
 		if x>0 and parts.get(i-1)=="wall" and parts.get(i+width-1)!="wall": continue
 		var length=1
 		while x+length<width and parts.get(i+length)=="wall" and parts.get(i+width+length)!="wall": length+=1
