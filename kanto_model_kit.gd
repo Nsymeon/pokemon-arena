@@ -259,20 +259,20 @@ func shop_shelf(at: Vector3, width: float=1.0):
 				stamp("box",product+Vector3(0,0,.112),Vector3(.11,.09,.016),"f2ebd5")
 			stamp("box",at+Vector3(x,y+.07,.43),Vector3(.12,.065,.012),"f2ebd5")
 
-func staircase(entry: Vector3, direction: float, length: float, width: float, down: bool, home: bool, center: bool) -> Rect2:
-	# Keep the landing on the warp and the rest of the flight inside its footprint.
-	var compact=length<=1.0
-	var origin=entry+Vector3(-direction*.46,0,-maxf(0,(width-1.)*.5))
+func staircase(entry: Vector3, direction: float, span: int, width: float, down: bool, home: bool, center: bool) -> Rect2:
+	# Inset both ends equally so even adjacent entrances have a visible gap.
+	var compact=span==1
 	var axis=Vector3.RIGHT*direction
-	var run=length-.08
-	var count=maxi(4,roundi(run*3.15))
+	var middle=entry+axis*(span-1)*.5
+	var run=span-.16
+	var origin=middle-axis*run*.5
+	var count=4 if compact else 6
 	var pitch=run/count
-	var rise=minf(.91,run*.38)
+	var rise=.32 if compact else .58
 	var trim="wood_704832" if home else ("376576" if center else "505966")
 	var tread="wood_c99561" if home else ("9ebcc4" if center else "aaa79a")
 	var edge="wood_edbf86" if home else "ddd8bb"
 	var rail="wood_97572f" if home else ("268595" if center else "ab7745")
-	var middle=origin+axis*run*.5
 	if down:
 		var opening=Rect2(middle.x-run*.5,middle.z-width*.5,run,width)
 		var depth=minf(width*.59,run*.42)
@@ -300,7 +300,7 @@ func staircase(entry: Vector3, direction: float, length: float, width: float, do
 			stamp("box",p+Vector3.UP*(h-.018),Vector3(pitch-.006,.036,width-.105),shade)
 			stamp("box",p+axis*(pitch*.5-.018)+Vector3.UP*(h+.006),Vector3(.029,.013,width-.11),edge if step==0 else shades[maxi(0,roundi(t*5)-1)])
 		return opening
-	stamp("contact_plane",middle+Vector3.UP*.016,Vector3(run+.45,1,width+.52),"contact_shadow")
+	stamp("contact_plane",middle+Vector3.UP*.016,Vector3(run+.14,1,width+.12),"contact_shadow")
 	stamp("box",middle+Vector3.UP*.027,Vector3(run,.044,width),trim)
 	for step in count:
 		var t=float(step)/(count-1)
@@ -312,8 +312,8 @@ func staircase(entry: Vector3, direction: float, length: float, width: float, do
 	for side in [-1,1]:
 		var base=origin+axis*pitch*.5+Vector3(0,.07,side*(width*.5-.044))
 		var delta=axis*(run-pitch)+Vector3.UP*rise
-		var hand_height=.16 if compact else .37
-		var posts=2 if compact else 4
+		var hand_height=.14 if compact else .26
+		var posts=2 if compact else 3
 		for i in posts:
 			var foot=base+delta*float(i)/(posts-1)
 			stamp("softbox",foot+Vector3.UP*hand_height*.5,Vector3(.075,hand_height+.08,.075),trim)

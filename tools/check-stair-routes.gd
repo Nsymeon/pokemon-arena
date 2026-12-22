@@ -6,7 +6,7 @@ func _initialize(): run.call_deferred()
 
 func audit(c, w, catalog):
 	var paths={}
-	var stair_count=0; var ladder_count=0; var down_count=0
+	var stair_count=0; var ladder_count=0; var down_count=0; var singles=0
 	for id in w.maps:
 		paths[id]=Stairs.routes(id,w.maps[id],w.events.catalog[id],true)
 	for id in w.maps:
@@ -17,9 +17,24 @@ func audit(c, w, catalog):
 			var cell=Vector2i(f[0],f[1])
 			c.check(not seen.has(cell) and not routes[cell].ladder,"Unique stair anchor "+id)
 			seen[cell]=true; stair_count+=1
+			var span=int(f[3])
+			if span==1: singles+=1
+			var bounds=Rect2(cell.x+mini(0,int(f[2])*(span-1)),cell.y,span,1)
+			kit.batches.clear()
 			var cut=kit.staircase(Vector3(f[0],0,f[1]),f[2],f[3],f[4],routes[cell].down,"HOUSE" in id,"POKEMON_CENTER" in id)
+			# Check actual geometry, including the angled rails, not just the input dimensions.
+			for batch in kit.batches.values():
+				for pose in batch:
+					var box=pose*AABB(-Vector3.ONE*.5,Vector3.ONE)
+					var footprint=Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
+					c.check(bounds.encloses(footprint),"Stair inside its tiles "+id+" "+str(cell))
+			for other in routes:
+				if other!=cell and cell.distance_to(other)<=5:
+					c.check(span==1,"Compact neighboring stairs "+id)
 			c.check(cut.has_area()==routes[cell].down,"Only downward stairs cut the floor "+id)
-			if cut.has_area(): holes.append(cut)
+			if cut.has_area():
+				c.check(bounds.encloses(cut),"Recess inside staircase "+id)
+				holes.append(cut)
 		for value in meta.ladders:
 			var i=int(value); var cell=Vector2i(i%int(room.width),int(i/int(room.width)))
 			c.check(not seen.has(cell) and routes[cell].ladder,"Unique ladder anchor "+id)
@@ -54,6 +69,7 @@ func audit(c, w, catalog):
 			area+=cross.length()*.5
 		c.check(absf(area-expected)<.01,"No missing floor or overlapping cuts "+id)
 	c.check(stair_count==162 and ladder_count==142 and down_count==151,"All floor changes present")
+	c.check(singles==158,"Only home and museum floors use a second tile")
 	print("STAIR AUDIT: ",stair_count," stairs / ",ladder_count," ladders / ",down_count," openings")
 
 func check_landings(c,w,catalog):
@@ -78,18 +94,19 @@ func check_landings(c,w,catalog):
 				var along=(cell.x-start.x)*int(f[2])
 				if cell.y<2 or along<1 or along>=roundi(f[3]): continue
 				var floor_tile=(Vector2(cell)+Vector2.ONE*.5)*w.TILE
-				var off_stair=cell.y>start.y or cell.y<=start.y-ceili(f[4]-.5)
+				var off_stair=cell.y!=start.y or along>=2 or f[3]<2
 				if off_stair:
 					c.check(not w.terrain_blocked(floor_tile),"Clear landing "+id+" "+str(cell))
 					if int(room.cells[int(value)])&0xc00: checked+=1
 				else:
 					c.check(w.terrain_blocked(floor_tile),"Solid stair body "+id+" "+str(cell))
-	c.check(checked==10,"All ten old stair margins covered")
-	for spec in [["MAP_PEWTER_CITY_MUSEUM_1F",10,6,1],["MAP_PEWTER_CITY_MUSEUM_2F",9,6,-1],["MAP_PALLET_TOWN_PLAYERS_HOUSE_2F",7,3,1]]:
+	c.check(checked==60,"All old and newly exposed stair margins covered")
+	for spec in [["MAP_PEWTER_CITY_MUSEUM_1F",10,6,1],["MAP_PEWTER_CITY_MUSEUM_2F",9,6,-1],
+		["MAP_PALLET_TOWN_PLAYERS_HOUSE_2F",7,3,1],["MAP_VIRIDIAN_CITY_POKEMON_CENTER_2F",0,5,0]]:
 		w.current=spec[0]; w.scenes.reset(); w.events.refresh()
 		w.stepping=false; w.warp_latch=""
 		a.position_world=Vector2(spec[1]+.5,spec[2]+.5)*w.TILE
-		var dest=a.position_world+Vector2(spec[3],0)*w.TILE
+		var dest=a.position_world+(Vector2.DOWN if spec[3]==0 else Vector2(spec[3],0))*w.TILE
 		c.check(w.click_destination_allowed(dest),"Clickable landing "+spec[0])
 		c.click_destination=dest; c.click_move=true
 		for frame in 5: w.tick(.05)
@@ -101,7 +118,8 @@ func check_landings(c,w,catalog):
 	w.current="MAP_PEWTER_CITY_MUSEUM_1F"
 	w.events.refresh()
 	a.position_world=Vector2(10.5,6.5)*w.TILE
-	for step in [[KEY_D,11.5],[KEY_S,11.5],[KEY_D,12.5]]:
+	for step in [[KEY_D,11.5,6.5],[KEY_S,11.5,7.5],[KEY_D,12.5,7.5],
+		[KEY_A,11.5,7.5],[KEY_S,11.5,8.5],[KEY_A,10.5,8.5],[KEY_A,10.5,8.5]]:
 		var code=step[0]
 		var event=InputEventKey.new()
 		event.keycode=code; event.physical_keycode=code; event.pressed=true
@@ -112,11 +130,33 @@ func check_landings(c,w,catalog):
 		released.pressed=false
 		Input.parse_input_event(released)
 		await process_frame
-		var target=Vector2(step[1],6.5)*w.TILE
+		var target=Vector2(step[1],step[2])*w.TILE
 		c.check(a.position_world==target,"Museum keyboard step "+str(code))
 	w.current=previous; w.events.refresh()
 	w.view3d.enabled=rendering
 	print("STAIR MARGINS: ",checked)
+
+func check_close_pairs(c,w,catalog):
+	var a=c.adventure
+	var count=0
+	for id in catalog:
+		var flights=catalog[id].flights
+		if flights.size()<2: continue
+		for f in flights:
+			var cell=Vector2i(f[0],f[1])
+			if not flights.any(func(other):
+				var distance=cell.distance_to(Vector2i(other[0],other[1]))
+				return distance>0 and distance<=5): continue
+			w.current=id; w.scenes.reset(); w.events.refresh()
+			a.clear_ui(); a.dialog=""; w.warp_latch=""
+			var dest=w.stair_routes(id)[cell].dest
+			a.position_world=Vector2(f[0],f[1])*w.TILE
+			c.check(not w.blocked(a.position_world),"Accessible paired stair "+id+" "+str(cell))
+			c.check(w.try_warp() and w.current==dest,"Correct paired stair "+id+" "+str(cell))
+			c.check(not w.blocked(a.position_world),"Open arrival from "+id+" "+str(cell))
+			count+=1
+	c.check(count==24,"All nearby stair routes exercised")
+	print("CLOSE STAIR CROSSINGS: ",count)
 
 func snapshot(a, id, pos, name):
 	var w=a.world
@@ -153,6 +193,7 @@ func run():
 	var catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/kanto/world-3d.json"))
 	audit(c,w,catalog)
 	await check_landings(c,w,catalog)
+	check_close_pairs(c,w,catalog)
 	DirAccess.make_dir_recursive_absolute("res://captures")
 	var count=0
 	for building in ["PALLET_TOWN_PLAYERS_HOUSE","VIRIDIAN_CITY_POKEMON_CENTER","PEWTER_CITY_MUSEUM"]:

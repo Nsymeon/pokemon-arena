@@ -8,10 +8,18 @@ const ROOF="MAP_CELADON_CITY_DEPARTMENT_STORE_ROOF"
 # treads and rails end before them. Do not clear matching wall tiles
 # elsewhere or change the entrance that triggers the floor transition.
 const OPEN_MARGINS={
-	"MAP_PEWTER_CITY_MUSEUM_1F":[Vector2i(11,6),Vector2i(9,9),Vector2i(10,9),Vector2i(11,9)],
-	"MAP_PEWTER_CITY_MUSEUM_2F":[Vector2i(8,6),Vector2i(8,9),Vector2i(9,9),Vector2i(10,9)],
-	"MAP_PALLET_TOWN_PLAYERS_HOUSE_2F":[Vector2i(8,3),Vector2i(9,3)]
+	"MAP_PEWTER_CITY_MUSEUM_1F":[Vector2i(11,6),Vector2i(9,7),Vector2i(10,7),Vector2i(11,7),
+		Vector2i(10,8),Vector2i(11,8),Vector2i(9,9),Vector2i(10,9),Vector2i(11,9)],
+	"MAP_PEWTER_CITY_MUSEUM_2F":[Vector2i(8,6),Vector2i(8,7),Vector2i(9,7),Vector2i(10,7),
+		Vector2i(8,8),Vector2i(9,8),Vector2i(8,9),Vector2i(9,9),Vector2i(10,9)],
+	"MAP_PALLET_TOWN_PLAYERS_HOUSE_1F":[Vector2i(12,2)],
+	"MAP_PALLET_TOWN_PLAYERS_HOUSE_2F":[Vector2i(8,2),Vector2i(8,3),Vector2i(9,3)]
 }
+
+static func open_margin(id: String, cell: Vector2i, tile: int) -> bool:
+	# Pokémon Centers share the same two stair end tiles at different heights.
+	if cell.x==0 and tile in [0x2d8,0x2e3] and "_POKEMON_CENTER_" in id: return true
+	return OPEN_MARGINS.has(id) and cell in OPEN_MARGINS[id]
 
 static func floor_label(id: String) -> String:
 	for part in id.split("_"):
@@ -43,7 +51,10 @@ static func routes(id: String, room: Dictionary, events: Dictionary, poster: boo
 			var side=-1 if code in [0x6d,0x6f] else 1
 			var far=cell.x+side*2
 			if far>=0 and far<int(room.width) and (int(room.cells[i+side])&0xc00) and (int(room.cells[i+side*2])&0xc00):
-				var occupied=room.warps.any(func(other):return other.y==cell.y and int(other.x-cell.x)*side in [1,2])
+				# The Mansion also has a blocked duplicate of the same warp.
+				var occupied=room.warps.any(func(other):
+					if other.y!=cell.y or int(other.x-cell.x)*side not in [1,2]: return false
+					return other.dest_map!=door.dest_map or other.dest_warp_id!=door.dest_warp_id)
 				if not occupied: route["side"]=side
 		result[cell]=route
 	return result
@@ -55,14 +66,15 @@ static func flights(meta: Dictionary, routes_by_cell: Dictionary, id: String) ->
 		var cell=Vector2i(flight[0],flight[1])
 		if seen.has(cell) or not routes_by_cell.has(cell): continue
 		seen[cell]=true
-		if id==HIDEOUT: result.append([flight[0],flight[1],1,2.95,.96])
-		elif not meta.outdoor and not meta.cave and flight[3]<=1 and routes_by_cell[cell].has("side"):
-			result.append([flight[0],flight[1],routes_by_cell[cell].side,2.95,.96])
-		else: result.append(flight)
+		# A flight starts on its actual warp. Only the broad museum and
+		# bedroom sprites have a second tile for the stair body.
+		var span=2 if flight[3]>=2 else 1
+		var direction=routes_by_cell[cell].get("side",flight[2])
+		result.append([flight[0],flight[1],direction,span,.86 if span==2 else .80])
 	# The roof uses an ordinary door code for the return trip to 5F.
 	if id==ROOF:
 		for cell in routes_by_cell:
-			if not seen.has(cell): result.append([cell.x+.5,cell.y+.5,1,1.,.92])
+			if not seen.has(cell): result.append([cell.x+.5,cell.y+.5,1,1,.80])
 	return result
 
 static func subtract(rect: Rect2, opening: Rect2, out: Array):

@@ -228,6 +228,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var home=not outside and not cave and Interiors.Rooms.home(loaded)
 	var routes=w.stair_routes(loaded)
 	var flights=Stairs.flights(meta,routes,loaded)
+	var stair_sills={}
 	var openings=[]
 	for flight in flights:
 		var entry=Vector2i(flight[0],flight[1])
@@ -235,9 +236,13 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		var hole=kit.staircase(Vector3(flight[0],0,flight[1]),flight[2],flight[3],flight[4],down,home,"POKEMON_CENTER" in loaded)
 		if hole.has_area(): openings.append(hole)
 		stairs.append(entry.y*width+entry.x)
-		if not outside and not cave:
-			for offset in range(1,roundi(flight[3])):
-				stairs.append(entry.y*width+entry.x+int(flight[2])*offset)
+		# Solid alcove tiles beside a single entrance stay part of the wall.
+		# Never replace these with furniture or leave an invisible obstacle.
+		if not outside and not cave and flight[3]==1 and routes[entry].has("side"):
+			for offset in [1,2]:
+				var index=entry.y*width+entry.x+int(flight[2])*offset
+				stairs.append(index)
+				stair_sills[index]="sill"
 		if loaded==Stairs.HIDEOUT:
 			# Preserve the blocked front wall, but keep the stairwell in view.
 			for offset in 3: stairs.append((entry.y+1)*width+entry.x+offset)
@@ -302,6 +307,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			# Only the rear wall, not a second stair, occupies row one behind the bedroom steps.
 			if home: reserved=reserved.filter(func(i):return i<width or i>=2*width)
 			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],reserved)
+			merged.merge(stair_sills)
 			Interiors.build(kit,loaded,room,merged)
 			for edits in w.events.catalog[loaded].get("patches",{}).values():
 				for edit in edits: original_tiles[int(edit.y)*width+int(edit.x)]=true
