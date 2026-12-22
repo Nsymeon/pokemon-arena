@@ -198,7 +198,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var outside=bool(meta.outdoor); var cave=bool(meta.cave)
 	var stairs=meta.get("stairs",[]).map(func(index):return int(index))
 	var ladders=meta.get("ladders",[]).map(func(index):return int(index))
-	var home=not outside and ("HOUSE" in loaded or "COTTAGE" in loaded or "DAY_CARE" in loaded)
+	var home=not outside and not cave and Interiors.Rooms.home(loaded)
 	var routes=w.stair_routes(loaded)
 	var flights=Stairs.flights(meta,routes,loaded)
 	var openings=[]
@@ -247,7 +247,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var surface=StandardMaterial3D.new(); surface.albedo_texture=ImageTexture.create_from_image(ground_image); surface.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; surface.roughness=1
 	ground.mesh=flooring; ground.material_override=kit.art.ground(surface.albedo_texture) if home else surface; ground.position=Vector3(width*.5,GROUND_Y,height*.5); terrain.add_child(ground)
 	if outside or cave: ground.material_override=kit.art.terrain_finish(surface.albedo_texture,extent,cave)
-	elif Interiors.theme(loaded)!="" and not ("ROOF" in loaded or "ELEVATOR" in loaded):
+	elif not home and not ("ROOF" in loaded or "ELEVATOR" in loaded) and Interiors.floor_style(loaded)>=0:
 		ground.material_override=kit.art.interior_floor(extent,Interiors.floor_style(loaded))
 	# Exhibit footprints come from the source museum layout.
 	var exhibit_cells={}
@@ -258,31 +258,15 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	# Build contiguous service counters once, rather than a grid of padded cubes.
 	var merged={}
 	var exit_trim={}
+	var original_tiles={}
 	if not outside and not cave:
 		for door in room.warps:
 			if int(door.y)==height-2 and w.center_door(door,map_id): exit_trim[(height-1)*width+int(door.x)]=true
-		if not home and loaded!="MAP_VIRIDIAN_CITY_SCHOOL":
-			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],stairs+ladders+exit_trim.keys()+exhibit_cells.keys())
+		if loaded!="MAP_VIRIDIAN_CITY_SCHOOL":
+			merged=Interiors.classify(loaded,room,meta,w.events.catalog[loaded],stairs+ladders+exit_trim.keys())
 			Interiors.build(kit,loaded,room,merged)
-	if "POKEMON_CENTER" in loaded or "LAB" in loaded or "MART" in loaded or home:
-		for i in room.cells.size():
-			if exit_trim.has(i): continue
-			if int(room.cells[i])&1023 in [0x1a,0x1b,0x1c]: continue
-			if "MART" in loaded and meta.tiles[i]=="furniture" and int(w.events.catalog[loaded].behavior[i])!=0x80: continue
-			if i in stairs or i in ladders or merged.has(i) or meta.tiles[i] not in (["table"] if home else ["furniture","table"]): continue
-			var x=i%width; var z=int(i/width); var span=1; var depth=1
-			while x+span<width and not i+span in stairs+ladders and not merged.has(i+span) and meta.tiles[i+span] in ["furniture","table"]: span+=1
-			while z+depth<height:
-				var complete=true
-				for dx in span:
-					var next=(z+depth)*width+x+dx
-					if next in stairs+ladders or merged.has(next) or meta.tiles[next] not in ["furniture","table"]: complete=false; break
-				if not complete: break
-				depth+=1
-			for dz in depth:
-				for dx in span: merged[(z+dz)*width+x+dx]=true
-			if home: kit.dining_table(Vector3(x+span*.5,0,z+depth*.5),Vector2(span,depth))
-			else: kit.counter(Vector3(x+span*.5,0,z+depth*.5),Vector2(span,depth),loaded)
+			for edits in w.events.catalog[loaded].get("patches",{}).values():
+				for edit in edits: original_tiles[int(edit.y)*width+int(edit.x)]=true
 	for i in room.cells.size():
 		if cooperative and i%24==0 and Time.get_ticks_usec()-slice_started>2500:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
@@ -293,6 +277,13 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		if exit_trim.has(i): continue
 		if not outside and not cave and tile in [0x1a,0x1b,0x1c]: continue
 		var patch=w.events.patches.get(Vector2i(x,z),{}) if loaded==w.current else {}
+		# Viridian's removable questionnaire sits on a permanent glass counter.
+		# Only the paper disappears when the story patch is applied.
+		if loaded=="MAP_VIRIDIAN_CITY_MART" and tile==0x2b1:
+			if patch.is_empty():
+				kit.stamp("box",p+Vector3.UP*.89,Vector3(.51,.025,.66),"fff3d4")
+				for line in 4: kit.stamp("box",p+Vector3(0,.91,line*.11-.2),Vector3(.38,.01,.03),"758d93")
+			continue
 		# The unlocked Game Corner patch also contains five flat stair tiles.
 		# Its collision stays active, but only the single 3D flight is visible.
 		if loaded==Stairs.HIDEOUT and not flights.is_empty() and i in stairs: continue
@@ -323,6 +314,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		if i in stairs and kind!="stairs":
 			if home and z==1 and int(room.cells[i])&0xc00: kind="wall"
 			else: continue
+		# Idle event doors and puzzle beams retain their original clue until
+		# the patch above replaces it. Never fill them with generic furniture.
+		if not outside and not cave and kind=="furniture": continue
 		match kind:
 			"masonry":
 				# Also tolerate old metadata without putting false walls on paths.
@@ -396,10 +390,8 @@ func build_terrain(map_id: String, cooperative: bool=false):
 					kit.stamp("box",p+Vector3(0,.16,.51),Vector3(1.01,.3,.06),"wood_987957")
 					kit.stamp("box",p+Vector3(0,1.47,.51),Vector3(1.01,.09,.07),"wood_c5af86")
 					if tile in [0x29,0x2a]: kit.home_window(p+Vector3(0,.85,.53))
-			"furniture", "cabinet", "plant", "computer", "table", "bed", "chair":
-				if "MART" in loaded and kind in ["cabinet","furniture"]: kit.shop_shelf(p)
-				elif home and tile==0x35: kit.furnishing(p,"television",x+z,loaded)
-				elif home and kind=="furniture": kit.furnishing(p,"home_cabinet",x+z,loaded)
+			"cabinet", "plant", "computer", "table", "bed", "chair":
+				if home and tile==0x35: kit.furnishing(p,"television",x+z,loaded)
 				elif home and tile in [0x31,0x32,0x36,0x37]: kit.furnishing(p,"kitchen",tile,loaded)
 				else: kit.furnishing(p,kind,x+z,loaded)
 			"void":
@@ -410,7 +402,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var image: Image
 	for i in room.cells.size():
 		var behavior=int(w.events.catalog[loaded].behavior[i])
-		if behavior in [0x20,0x23,0x26,0x27,0x66,0x67,0x68] or (behavior>=0x40 and behavior<=0x58):
+		var idle_event=original_tiles.has(i) and meta.tiles[i]=="furniture" and not merged.has(i) and i not in stairs and loaded!="MAP_VIRIDIAN_CITY_MART"
+		if idle_event and loaded==w.current and w.events.patches.has(Vector2i(i%width,int(i/width))): continue
+		if idle_event or behavior in [0x20,0x23,0x26,0x27,0x66,0x67,0x68] or (behavior>=0x40 and behavior<=0x58):
 			if image==null: image=Image.load_from_file(room.image)
 			var x=i%width; var z=int(i/width)
 			var crop=image.get_region(Rect2i(x*16,z*16,16,16))
@@ -489,7 +483,7 @@ func move_actor(node: Node3D, pos: Vector2, look: Vector2, walking: bool):
 	character_pose.pose(node,phase,blend)
 
 func item_height(item) -> float:
-	if Interiors.theme(loaded)!="":
+	if not catalog[loaded].outdoor and not catalog[loaded].cave:
 		var cell=int(item.y)*int(w.room().width)+int(item.x)
 		if (int(w.room().cells[cell])&0xc00)!=0: return 1.07
 	return .22
@@ -609,9 +603,9 @@ func sync_props():
 	if "POKEMON_CENTER_1F" in loaded:
 		for npc in w.room().objects:
 			if not "NURSE" in str(npc.graphics_id): continue
-			var at=Vector3(float(npc.x)+.5,0,float(npc.y)-.5)
+			var at=Vector3(float(npc.x)-1.,0,float(npc.y)+.5)
 			var cell=Vector2i(floori(at.x),floori(at.z))
-			if cell.y<0 or not (int(w.room().cells[cell.y*int(w.room().width)+cell.x])&0xc00): continue
+			if cell.x<0 or cell.y<0 or not (int(w.room().cells[cell.y*int(w.room().width)+cell.x])&0xc00): continue
 			kit.stamp("softbox",at+Vector3(0,.55,0),Vector3(1.35,1.1,.85),"e3d9ca")
 			kit.stamp("softbox",at+Vector3(0,1.13,0),Vector3(1.25,.13,.78),"779da6")
 			for slot in 6: kit.pokeball(at+Vector3(-.35+(slot%3)*.35,1.26,-.18+int(slot/3)*.36),.22)

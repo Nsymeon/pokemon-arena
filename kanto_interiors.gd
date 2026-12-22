@@ -1,4 +1,5 @@
 extends RefCounted
+const Rooms=preload("res://kanto_room_tiles.gd")
 # Visual interpretation of solid metatiles. IDs above 0x280 are local to
 # a tileset: a plant in one building can be a wall in the next.
 const TOWER="MAP_SILPH_CO_"
@@ -18,11 +19,24 @@ static func theme(id: String) -> String:
 	return ""
 
 static func floor_style(id: String) -> int:
+	var group=Rooms.family(id)
+	if group=="market": return 5
+	if group=="clinic": return 6
+	if group=="ship": return 4
+	if group=="league" and not "HALL_OF_FAME" in id: return 7
+	if group=="tower": return 8
+	if group in ["museum","port","gate"]: return 9
+	if group=="lab": return 10
+	if group=="gym":
+		if "FUCHSIA" in id: return 11
+		if "SAFFRON" in id: return 1
+		return 9
+	if group=="warehouse": return 0
 	if id.begins_with(TOWER) or id.begins_with("MAP_ROCKET_HIDEOUT_B"): return 0
 	if id.begins_with(CONDO): return 1
 	if id in [HOTEL,ARCADE]: return 2
 	if id==GARDEN: return 3
-	return 4
+	return 4 if theme(id)!="" else -1
 
 static func office_tile(tile: int) -> String:
 	match tile:
@@ -78,27 +92,10 @@ static func hideout_tile(tile: int) -> String:
 	if tile>=0x251 and tile<=0x278: return "sill"
 	return "wall"
 
-static func structural_tile(id: String, tile: int) -> String:
-	# Non-interactive wall panels and columns in other large indoor tilesets.
-	if id.begins_with("MAP_POKEMON_MANSION_"):
-		if tile>=0x2a0 and tile<=0x2b4 or tile in [0x2bd,0x378,0x379]: return "wall"
-		if tile in [0x303,0x304,0x2f3,0x2f4,0x2fb,0x2fc]: return "wall"
-	if id.begins_with("MAP_POKEMON_TOWER_"):
-		if tile in [0x291,0x293,0x296]: return "memorial"
-		if tile in [0x288,0x28a,0x28b,0x28c,0x28d,0x290,0x298,0x2a0]: return "wall"
-	if id.begins_with("MAP_SSANNE_") and id.ends_with("_CORRIDOR"):
-		if tile>=0x283 and tile<=0x295 or tile in [0x2a6,0x2a7,0x2ad]: return "wall"
-	if id.begins_with("MAP_UNDERGROUND_PATH_") and id.ends_with("_TUNNEL"):
-		if tile in [0x28d,0x293,0x28f,0x2a4,0x2a5,0x2a6]: return "wall"
-	if id=="MAP_SAFFRON_CITY_GYM" and tile!=0x28e: return "wall"
-	if id=="MAP_VIRIDIAN_CITY_GYM" and tile>=0x298 and tile<=0x2a8: return "wall"
-	if id=="MAP_CINNABAR_ISLAND_GYM" and tile>=0x285 and tile<=0x2b0: return "wall"
-	if id=="MAP_POWER_PLANT" and tile>=0x289 and tile<=0x2ae: return "wall"
-	return ""
 
 static func role(style: String, id: String, tile: int, kind: String, z: int) -> String:
 	if kind=="table" and style!="": return "counter"
-	if kind=="cabinet" and style=="shop": return "stock"
+	if kind=="cabinet": return "stock" if style=="shop" else "books"
 	if kind not in ["wall","furniture"]: return ""
 	if style!="" and "ELEVATOR" in id: return "wall"
 	if id==STORE+"ROOF":
@@ -130,9 +127,13 @@ static func classify(id,room,meta,events,excluded: Array) -> Dictionary:
 	var roles={}
 	if meta.outdoor or meta.cave: return roles
 	var style=theme(id)
+	var group=Rooms.family(id)
 	var width=int(room.width)
 	var reserved={}
 	for index in excluded: reserved[int(index)]=true
+	for display in meta.get("exhibits",[]):
+		for row in range(int(display[1]),int(display[1]+display[3])):
+			for col in range(int(display[0]),int(display[0]+display[2])): reserved[row*width+col]=true
 	for warp in room.warps: reserved[int(warp.y)*width+int(warp.x)]=true
 	for edits in events.get("patches",{}).values():
 		for edit in edits: reserved[int(edit.y)*width+int(edit.x)]=true
@@ -140,15 +141,11 @@ static func classify(id,room,meta,events,excluded: Array) -> Dictionary:
 		if reserved.has(i) or not int(room.cells[i])&0xc00: continue
 		var tile=int(room.cells[i])&1023
 		if tile in [0x1a,0x1b,0x1c]: continue
+		if int(events.behavior[i]) in [0x67,0x69,0x83,0x97]: continue
 		var kind=meta.tiles[i]
 		var z=int(i/width)
-		var name=role(style,id,tile,kind,z)
-		# Other tilesets keep their bespoke furnishings. Join plain rear
-		# wall panels only when backed by a known wall and free of actions.
-		if style=="" and kind=="furniture" and int(events.behavior[i]) in [0,8]:
-			name=structural_tile(id,tile)
-			if z==1 and meta.tiles[i-width]=="wall" and name=="":
-				if not ("LAB" in id or "MART" in id or "MUSEUM" in id or "GYM" in id): name="wall"
+		if z==int(room.height)-1 and kind in ["wall","furniture"] and tile in [0x175,0x299,0x29b,0x28e]: continue
+		var name=role(style,id,tile,kind,z) if style!="" else Rooms.role(group,id,tile,kind,z)
 		if name!="": roles[i]=name
 	return roles
 
@@ -156,11 +153,27 @@ static func classify(id,room,meta,events,excluded: Array) -> Dictionary:
 static func build(kit,id,room,roles: Dictionary):
 	var width=int(room.width)
 	var style=theme(id)
-	var cool=style in ["office","hideout"] or id=="MAP_POWER_PLANT"
+	var group=Rooms.family(id)
+	var cool=style in ["office","hideout"] or group in ["warehouse","lab","market","clinic","training","cottage","port","MAP_POWER_PLANT"]
 	var trim="33616e" if cool else "526e56" if style=="residence" or id==GARDEN else "755b59"
+	if group=="clinic": trim="b85650"
+	if group=="ship": trim="3b5978"
+	if group in ["tower","league"]: trim="5c5073"
 	var accent="67d1cd" if cool else "ebbb6a"
 	var used={}
 	var parts=roles.duplicate()
+	# Only the sheet on this sales counter changes, not its footprint.
+	if id=="MAP_VIRIDIAN_CITY_MART":
+		for i in room.cells.size():
+			if int(room.cells[i])&1023==0x2b1 and (int(room.cells[i])&0xc00)!=0:
+				parts[i]="glass"
+	# The plant above the waiting area uses a walkable decorative top tile.
+	# Connect the crown molding over it without placing a solid underneath.
+	if group=="clinic":
+		for x in range(1,width-1):
+			if int(room.cells[x])&1023==0x2d3 and parts.get(x-1)=="wall" and parts.get(x+1)=="wall":
+				kit.stamp("box",Vector3(x+.5,1.435,.5),Vector3(1,.09,1),"d88462")
+				kit.stamp("box",Vector3(x+.5,1.49,.07),Vector3(1,.018,.14),trim)
 	# Recess the far edge of two-tile dividers so the first walkable row
 	# behind them remains visible from the fixed overhead camera.
 	for i in roles:
@@ -169,7 +182,7 @@ static func build(kit,id,room,roles: Dictionary):
 				parts[i]="ledge"
 	# One continuous solid per rectangle, and one molding per exposed edge.
 	# In particular, interior corners have no seams between individual tiles.
-	for index in roles:
+	for index in parts:
 		if used.has(index): continue
 		var name=parts[index]
 		var x=index%width
@@ -194,8 +207,13 @@ static func build(kit,id,room,roles: Dictionary):
 			var h=1.48 if name=="wall" else .28 if name=="sill" else .13 if name=="base" else .72
 			if id=="MAP_SAFFRON_CITY_GYM" and name=="ledge": h=.12
 			var body="plaster_bdd1d3" if cool else "plaster_e1d5b9"
+			if group=="home": body="wallpaper"
+			if group=="clinic": body="plaster_f5ddbf"
 			kit.stamp("box",p+Vector3.UP*(h-.09)*.5,Vector3(span,h-.09,depth),body)
 			var cap="668493" if cool else "wood_a8805c"
+			if group=="clinic": cap="d88462"
+			if group in ["tower","league"]: cap="89799c"
+			if group=="ship": cap="8399af"
 			if name=="base": cap=trim
 			if name=="ledge": cap="587685" if cool else "wood_87634b"
 			kit.stamp("box",p+Vector3.UP*(h-.045),Vector3(span,.09,depth),cap)
@@ -203,7 +221,7 @@ static func build(kit,id,room,roles: Dictionary):
 				kit.stamp("box",p+Vector3(0,h+.016,-depth*.5+.1),Vector3(span,.032,.12),accent)
 		else:
 			fixture(kit,id,name,p,size,trim,accent)
-	for i in roles:
+	for i in parts:
 		if parts[i]!="wall": continue
 		var x=i%width
 		var face=Vector3(x+.5,0,int(i/width)+1.)
@@ -215,7 +233,7 @@ static func build(kit,id,room,roles: Dictionary):
 		if parts.get(i-width)!="wall":
 			kit.stamp("box",face+Vector3(0,1.49,-.93),Vector3(1,.018,.14),trim)
 		if parts.get(i+width)=="wall": continue
-		decorate(kit,id,face,int(room.cells[i])&1023,trim,accent)
+		decorate(kit,id,face,int(room.cells[i])&1023,trim,accent,group)
 		if x>0 and parts.get(i-1)=="wall" and parts.get(i+width-1)!="wall": continue
 		var length=1
 		while x+length<width and parts.get(i+length)=="wall" and parts.get(i+width+length)!="wall": length+=1
@@ -236,12 +254,23 @@ static func build(kit,id,room,roles: Dictionary):
 					kit.stamp("box",light,Vector3(1.35,.105,.15),"476575")
 					kit.stamp("box",light+Vector3(0,-.015,.08),Vector3(1.22,.07,.02),"b9ffff")
 
-static func decorate(kit,id,p,tile,trim,accent):
+static func decorate(kit,id,p,tile,trim,accent,group):
 	var office=id.begins_with(TOWER)
 	var condo=id.begins_with(CONDO)
 	var shop=id.begins_with(STORE)
 	var pt=p+Vector3(0,.86,.062)
-	if (office and tile==0x342) or (shop and tile==0x285 and not id.ends_with("ROOF")):
+	if (group=="home" and tile in [0x29,0x2a,0x169,0x178,0x179,0xc0,0x168,0xa4,0xa5]) or (group=="gate" and tile in [0x2a0,0x2a1,0x306,0x307]) or (group=="museum" and tile==0x2c7) or (group=="market" and tile==0x28f) or (group=="mansion" and tile in [0x378,0x379]):
+		kit.home_window(pt)
+	elif group=="ship" and tile in [0x294,0x33a,0x293,0x39b]:
+		kit.stamp("ball",pt,Vector3(.66,.66,.11),accent)
+		kit.stamp("ball",pt+Vector3.BACK*.045,Vector3(.54,.54,.08),trim)
+		kit.stamp("ball",pt+Vector3.BACK*.09,Vector3(.45,.45,.04),"8cc9dc")
+	elif (group=="clinic" and tile in [0x29e,0x29f,0x2de]) or (group=="home" and tile in [0xf8,0xf9,0x121,0xd6,0xc1]) or (group=="lab" and tile in [0x295,0xa0]) or (group=="market" and tile==0x28e):
+		kit.stamp("box",pt,Vector3(.85,.71,.09),trim)
+		kit.stamp("box",pt+Vector3.BACK*.06,Vector3(.74,.59,.04),"f7e9be")
+		kit.stamp("box",pt+Vector3(0,.1,.09),Vector3(.61,.24,.02),"79b7ae")
+		kit.stamp("box",pt+Vector3(0,-.13,.09),Vector3(.48,.06,.02),trim)
+	elif (office and tile==0x342) or (shop and tile==0x285 and not id.ends_with("ROOF")):
 		# The doors sit against the back wall, behind the actual elevator trigger.
 		kit.stamp("box",pt+Vector3.DOWN*.16,Vector3(1.35,1.40,.11),trim)
 		for side in [-1,1]:
@@ -275,7 +304,61 @@ static func fixture(kit,id,name,p,size,trim,accent):
 	var d=size.y
 	match name:
 		"counter": kit.counter(p,size,id)
+		"books","instruments":
+			# One frame, one continuous top and shared shelves for the entire run.
+			var books=name=="books"
+			var frame="wood_856144" if books else "506576"
+			var front=p+Vector3.BACK*(d*.5-.09)
+			kit.stamp("box",p+Vector3.UP*.61,Vector3(w-.04,1.22,d-.24),frame)
+			kit.stamp("box",p+Vector3.UP*1.25,Vector3(w,.09,d-.1),"wood_ca9c66" if books else "bcc8c5")
+			for i in int(w)+1:
+				kit.stamp("box",front+Vector3((i-w*.5)*.98,.61,0),Vector3(.055,1.22,.15),frame)
+			if books:
+				for row in 2:
+					var y=.14+.53*row
+					kit.stamp("box",front+Vector3(0,y,0),Vector3(w,.065,.17),"c9a677")
+					for j in int(w)*6:
+						var height=.28+.035*posmod(j*7+row,5)
+						var book=front+Vector3((j+.5)/6.-w*.5,y+.04+height*.5,.012)
+						kit.stamp("box",book,Vector3(.132,height,.12),["bf7364","cdae6f","7b9d92","7187a6","ac8f7e"][posmod(j+row*2,5)])
+						kit.stamp("box",book+Vector3(0,-.055,.065),Vector3(.11,.028,.015),"e6d9bb")
+			else:
+				for bay in int(w):
+					var panel=front+Vector3(bay+.5-w*.5,.68,.014)
+					kit.stamp("box",panel,Vector3(.85,.76,.14),"293e4b")
+					kit.stamp("box",panel+Vector3(0,.09,.08),Vector3(.72,.42,.04),"679ea9")
+					for j in 4: kit.stamp("box",panel+Vector3(j*.15-.25,-.24,.08),Vector3(.085,.084,.03),accent if j==0 else "97d4c3")
+		"pillar":
+			var height=1.6
+			var tint="8bb8d1" if "LORELEI" in id else "9263ae" if "AGATHA" in id else "ad9276"
+			kit.stamp("cylinder",p+Vector3.UP*.8,Vector3(.69,height,.69),tint)
+			for y in [.12,1.48]:
+				kit.stamp("cylinder",p+Vector3.UP*y,Vector3(.87,.23,.87),trim)
+				kit.stamp("cylinder",p+Vector3.UP*(y+.126),Vector3(.9,.045,.9),accent)
 		"dining": kit.dining_table(p,size)
+		"bed_foot": pass # Covered by the two-tile bed above.
+		"maze":
+			# The puzzle uses a subtle change of floor texture.
+			kit.stamp("box",p+Vector3.UP*.012,Vector3(w,.012,d),"bf9388")
+			for i in int(w):
+				for j in int(d):
+					kit.stamp("box",p+Vector3(i+.5-w*.5,.021,j+.5-d*.5),Vector3(.91,.006,.91),"dbb3a5")
+		"railing":
+			var along_x=w>=d
+			var span=maxi(int(w),int(d))
+			for height in [.22,.57]:
+				kit.stamp("box",p+Vector3.UP*height,Vector3(w,.08,.09) if along_x else Vector3(.09,.08,d),trim)
+			for i in span+1:
+				var post=p+(Vector3.RIGHT if along_x else Vector3.BACK)*(i-span*.5)
+				kit.stamp("cylinder",post+Vector3.UP*.31,Vector3(.13,.62,.13),"688487")
+		"capsule":
+			var radius=minf(w,d)*.82
+			kit.stamp("softbox",p+Vector3.UP*.15,Vector3(w-.1,.3,d-.1),trim)
+			kit.stamp("cylinder",p+Vector3.UP*.85,Vector3(radius,1.15,radius),"74bec3")
+			for h in [.36,1.36]:
+				kit.stamp("cylinder",p+Vector3.UP*h,Vector3(radius+.12,.16,radius+.12),"e4e6d9")
+			kit.stamp("cylinder",p+Vector3.UP*1.48,Vector3(radius*.55,.09,radius*.55),"d16b57")
+			kit.stamp("box",p+Vector3(0,.84,radius*.5),Vector3(radius*.39,.27,.04),trim)
 		"stock":
 			if d==1: kit.shop_shelf(p,w)
 			else:
@@ -321,10 +404,34 @@ static func fixture(kit,id,name,p,size,trim,accent):
 				for dz in int(d):
 					var at=p+Vector3(dx-(w-1)*.5,0,dz-(d-1)*.5)
 					match name:
+						"terminal": kit.furnishing(at,"computer")
+						"kitchenette": kit.furnishing(at,"kitchen",0x31+dx%2)
+						"console":
+							kit.stamp("softbox",at+Vector3.UP*.16,Vector3(.7,.32,.5),"687585")
+							kit.stamp("box",at+Vector3.UP*.34,Vector3(.3,.06,.36),"c3d5d9")
+						"bin":
+							kit.stamp("cylinder",at+Vector3.UP*.38,Vector3(.57,.76,.57),"70828b")
+							kit.stamp("cylinder",at+Vector3.UP*.77,Vector3(.65,.08,.65),"d0d5cd")
+							kit.stamp("cylinder",at+Vector3.UP*.818,Vector3(.5,.025,.5),"37434b")
+							kit.stamp("ring",at+Vector3.UP*.17,Vector3(.61,.65,.61),"a6b8bf")
+						"boulder","rubble":
+							var scale=.95 if name=="boulder" else .45
+							kit.stamp("rock",at+Vector3.UP*.35*scale,Vector3(.96,.81,.94)*scale,"stone",at.x+at.z)
+						"post":
+							kit.stamp("cylinder",at+Vector3.UP*.33,Vector3(.53,.66,.53),trim)
+							kit.stamp("ball",at+Vector3.UP*.77,Vector3(.67,.58,.67),"dddacb")
+							kit.stamp("ring",at+Vector3.UP*.46,Vector3(.61,.7,.61),accent)
+						"bike":
+							for side in [-1,1]:
+								kit.stamp_pose("ring",Transform3D(Basis(Vector3.RIGHT,PI*.5)*Basis.from_scale(Vector3(.45,.58,.45)),at+Vector3(.26*side,.27,0)),"384753")
+								kit.stamp_pose("box",Transform3D(Basis(Vector3.BACK,-side*.54)*Basis.from_scale(Vector3(.065,.48,.07)),at+Vector3(.15*side,.45,0)),"c95448")
+							kit.stamp("box",at+Vector3(0,.58,0),Vector3(.49,.075,.08),"c95448")
+							kit.stamp("softbox",at+Vector3(-.2,.69,0),Vector3(.23,.095,.17),trim)
+							kit.stamp("box",at+Vector3(.24,.74,0),Vector3(.065,.08,.41),trim)
 						"hedge": kit.tree(at,dx+dz,true)
-						"memorial":
+						"memorial","gold_memorial":
 							kit.stamp("box",at+Vector3.UP*.1,Vector3(.8,.2,.65),"625b79")
-							kit.stamp("softbox",at+Vector3.UP*.48,Vector3(.57,.72,.34),"958ca6")
+							kit.stamp("softbox",at+Vector3.UP*.48,Vector3(.57,.72,.34),accent if name=="gold_memorial" else "958ca6")
 							kit.stamp("box",at+Vector3(0,.52,.18),Vector3(.34,.26,.025),"655f79")
 						"stone":
 							kit.stamp("box",at+Vector3.UP*.3,Vector3(.74,.6,.74),"878a83")

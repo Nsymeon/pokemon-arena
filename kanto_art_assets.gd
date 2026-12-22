@@ -230,6 +230,23 @@ void fragment(){
   float path=smoothstep(9.,14.,p.y+sin(p.x*1.6)*.3)*(1.-smoothstep(1.7,2.1,abs(p.x-extent.x*.5)));
   base=mix(vec3(.22,.48,.26),vec3(.67,.51,.24),max(path,smoothstep(15.,16.,p.y)));
   base*=1.+grain*.08+sin(p.y*3.+cos(p.x*5.))*.032;
+ }else if(style>=5){
+  base=vec3(.54,.42,.29);
+  if(style==5){base=vec3(.245,.46,.67);}
+  if(style==6){base=vec3(.73,.65,.49);}
+  if(style==7){base=vec3(.32,.23,.42);}
+  if(style==8){base=vec3(.22,.35,.30);}
+  if(style==10){base=vec3(.57,.63,.66);}
+  if(style==11){base=vec3(.71,.47,.40);}
+  float panel=mod(floor(p.x)+floor(p.y),2.);
+  base*=1.-seam*.18+panel*.044;
+  if(style==6 || style==7){
+   vec2 r=p-extent*.5;
+   float radius=length(r);
+   float icon=min(abs(radius-1.6),abs(radius-.51));
+   if(radius>.51 && radius<1.6){icon=min(icon,abs(r.y));}
+   base=mix(base,vec3(.90,.84,.67),.62*(1.-smoothstep(.055,.105,icon)));
+  }
  }else{
   float grain2=sin(55.*p.x+sin(2.5*p.y)+sin(p.x*31.));
   base=vec3(.67,.435,.235)*(1.-seam*.11+.032*grain2+.042*sin(floor(p.x)*4.));
