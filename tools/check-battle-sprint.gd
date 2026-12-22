@@ -21,5 +21,10 @@ func run():
 	c.check(c.controls.run_active,"Battle sprint leaves Adventure toggle untouched")
 	key(KEY_E,true); await process_frame; key(KEY_E,false)
 	c.check(c.player.has("last_move"),"E casts the second attack")
+	# The final attack starts a short tone. Let the audio thread release
+	# its playback before shutting down a rendered test immediately.
+	c.sound.stop()
+	c.sound.stream=null
+	await create_timer(.15).timeout
 	print("SPRINT CHECK: ",c.test_failures)
 	quit(0 if c.test_failures.is_empty() else 1)

@@ -269,7 +269,7 @@ func fish(rod):
 	a.clear_ui()
 	if terrain not in [0x10,0x11,0x12,0x15,0x50,0x51,0x52,0x53] or pool.is_empty(): a.dialog="Face a fishable water tile first."; return
 	var mon=w().scenes.roll(pool)
-	w().scenes.play([{"text":"You cast your line...","duration":1.1},{"text":"A bite!","duration":0.6}],func():a.begin_battle("wild",[mon.id],[mon.level]))
+	w().scenes.play([{"text":"You cast your line...","duration":1.1},{"text":"A bite!","duration":0.6}],func():a.begin_battle("wild",[mon.id],[mon.level],{},true))
 
 func ghost() -> bool:
 	if a.Finale.has(a,"tower_ghost"): return false

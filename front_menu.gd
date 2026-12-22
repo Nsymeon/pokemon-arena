@@ -3,6 +3,7 @@ extends RefCounted
 var c
 var page="title"
 var layer: CanvasLayer
+var horizon: Texture2D
 
 func install(context):
 	c = context
@@ -19,6 +20,7 @@ func label(value,at,size=24,color=Color("e7eee2")):
 	item.add_theme_font_size_override("font_size",size)
 	item.add_theme_color_override("font_color",color)
 	layer.add_child(item)
+	return item
 
 func button(value,rect,action):
 	var item = Button.new()
@@ -28,6 +30,7 @@ func button(value,rect,action):
 	item.add_theme_font_size_override("font_size",24)
 	item.pressed.connect(action)
 	layer.add_child(item)
+	return item
 
 func portrait(id,rect):
 	var item = TextureRect.new()
@@ -50,6 +53,20 @@ func background():
 	bg.color = Color("0b1726")
 	bg.size = Vector2(1280,960)
 	layer.add_child(bg)
+	if page in ["title","modes"]:
+		if not horizon:
+			var image=Image.load_from_file("res://assets/stadium-horizon.png")
+			image.generate_mipmaps()
+			horizon=ImageTexture.create_from_image(image)
+		var sky=TextureRect.new()
+		sky.texture=horizon
+		sky.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sky.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		sky.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		sky.size=bg.size
+		if page=="modes": sky.modulate=Color(1,1,1,.28)
+		layer.add_child(sky)
+		return
 	for i in range(9):
 		var stripe = ColorRect.new()
 		stripe.position = Vector2(0,105+i*100)
@@ -57,41 +74,73 @@ func background():
 		stripe.color = Color("193747")
 		layer.add_child(stripe)
 
+func heading(text,y,size,color):
+	var title=label(text,Vector2(0,y),size,color)
+	title.size.x=1280
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_outline_color",Color("092c4d"))
+	title.add_theme_constant_override("outline_size",maxi(3,size/10))
+	title.add_theme_color_override("font_shadow_color",Color("05243ed6"))
+	title.add_theme_constant_override("shadow_offset_y",size/13)
+
+func menu_button(text,rect,action,primary=false):
+	var b=button(text,rect,action)
+	for state in ["normal","hover","pressed","focus"]:
+		var style=StyleBoxFlat.new()
+		style.bg_color=Color("ffcd59") if primary else Color("07243cf5")
+		if state=="hover": style.bg_color=Color("ffe994") if primary else Color("195776")
+		if state=="pressed": style.bg_color=style.bg_color.darkened(.16)
+		style.border_color=Color("fff4b7") if primary else Color("80cbda")
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(roundi(rect.size.y*.48))
+		style.shadow_color=Color("031a318f")
+		style.shadow_size=5
+		style.shadow_offset=Vector2(0,4)
+		if state=="focus":
+			style.draw_center=false
+			style.border_color=Color.WHITE
+			style.shadow_size=0
+		b.add_theme_stylebox_override(state,style)
+	b.add_theme_font_size_override("font_size",32 if primary else 20)
+	for state in ["font_color","font_pressed_color","font_hover_color","font_focus_color"]:
+		b.add_theme_color_override(state,Color("112f4c") if primary else Color("f5fbff"))
+
 func show_title():
 	page="title"
 	background()
-	label("POKEMON",Vector2(365,145),76,Color("f9d86b"))
-	label("ARENA ADVENTURES",Vector2(350,240),42)
-	label("YOUR JOURNEY. YOUR TEAM. REAL-TIME BATTLES.",Vector2(320,320),20,Color("77e2b0"))
-	portrait(6,Rect2(155,395,245,245))
-	portrait(25,Rect2(520,380,240,240))
-	portrait(9,Rect2(880,395,245,245))
-	button("PLAY",Rect2(440,690,400,80),show_modes)
-	button("INSTRUCTIONS",Rect2(330,790,300,55),show_instructions)
-	button("SETTINGS",Rect2(650,790,300,55),show_settings)
+	heading("POKÉMON",48,94,Color("ffda63"))
+	heading("ARENA ADVENTURES",163,42,Color("fffdf0"))
+	menu_button("PLAY",Rect2(440,690,400,80),show_modes,true)
+	menu_button("INSTRUCTIONS",Rect2(330,790,300,55),show_instructions)
+	menu_button("SETTINGS",Rect2(650,790,300,55),show_settings)
 	if OS.has_feature("web"):
-		label("UNOFFICIAL FAN GAME  /  FREE TO PLAY",Vector2(440,880),19,Color("77e2b0"))
+		heading("UNOFFICIAL FAN GAME  /  FREE TO PLAY",880,18,Color("daeee8"))
 		JavaScriptBridge.eval("window.arenaReady?.()",true)
 	else:
-		button("QUIT",Rect2(520,875,240,45),c.get_tree().quit)
+		menu_button("QUIT",Rect2(545,873,190,45),c.get_tree().quit)
 
 func show_modes():
 	page="modes"
 	background()
-	label("CHOOSE YOUR MODE",Vector2(330,115),46,Color("f9d86b"))
+	heading("CHOOSE YOUR MODE",115,46,Color("f9d86b"))
 	var names = ["Adventure","Gym Leaders","Free Battles"]
 	var descriptions = ["Explore Kanto, catch Pokemon,\ngain XP and earn badges.\nYour adventure autosaves.","Daily random team, Lv.50.\nEight gyms, Elite Four and Blue.\nFixed full opponent teams.","Choose Pokemon and trainers,\ncustomize teams and arenas.\nPractice without progression."]
 	for i in range(3):
 		var x = 65+i*390
-		var card = ColorRect.new()
+		var card = Panel.new()
 		card.position = Vector2(x,245)
 		card.size = Vector2(370,490)
-		card.color = Color("18313e")
+		var style=StyleBoxFlat.new()
+		style.bg_color=Color("0d263ced")
+		style.set_corner_radius_all(24)
+		style.set_border_width_all(2)
+		style.border_color=[Color("71d5ae"),Color("ffcd59"),Color("75bde6")][i]
+		card.add_theme_stylebox_override("panel",style)
 		layer.add_child(card)
 		portrait([1,95,94][i],Rect2(x+80,275,210,210))
 		label(descriptions[i],Vector2(x+25,510),19)
-		button(names[i],Rect2(x+25,640,320,65),choose.bind(i))
-	button("BACK",Rect2(490,805,300,55),show_title)
+		menu_button(names[i],Rect2(x+25,640,320,65),choose.bind(i))
+	menu_button("BACK",Rect2(490,805,300,55),show_title)
 
 func choose(mode):
 	layer.visible = false

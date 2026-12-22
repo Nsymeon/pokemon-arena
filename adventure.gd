@@ -502,7 +502,7 @@ func battle_mon(id: int, level: int, individual: Dictionary={}) -> Dictionary:
 	c.abilities.assign(mon,individual.is_empty())
 	return mon
 
-func begin_battle(kind: String, ids: Array, levels: Array, wild_lead: Dictionary={}):
+func begin_battle(kind: String, ids: Array, levels: Array, wild_lead: Dictionary={}, fishing: bool=false):
 	if kind.begins_with("seeker_") and not vs_seeker.ready(kind.trim_prefix("seeker_")): return
 	# A source Gym actor must use the same badge/reward path as its quest actor.
 	var trainer_id=trainers.resolve(kind)
@@ -549,7 +549,7 @@ func begin_battle(kind: String, ids: Array, levels: Array, wild_lead: Dictionary
 	for i in range(ids.size()):
 		c.enemy_party.append(battle_mon(ids[i],levels[i],wild_lead if i==0 and kind=="wild" else {}))
 	c.opponent_identity = "wild" if kind=="wild" else "blue" if kind in ["rival","world_Route22_EarlyRival"] else "brock" if kind=="brock" else "misty" if kind=="misty" else "giovanni" if kind=="rocket" else "bug_catcher"
-	c.arena_choice.select(4 if kind=="misty" else 0 if data.map==6 else 3 if kind=="brock" else 6 if data.map==3 else 2)
+	c.arena_choice.select(c.fields.adventure_field(self,kind,fishing))
 	if kind=="trainer_tower": trainer_tower.prepare()
 	elif gyms.leaders.has(kind): gyms.prepare(kind)
 	elif trainer_id!="": trainers.prepare(kind)

@@ -155,16 +155,45 @@ static func ridge(batch,p: Vector3,noise: float,side: float,dark: bool):
 	var chip=p+Vector3(.32,.08,-.28)*side
 	batch.stamp("rock",chip,Vector3(.81,.48,.75)*side,material,noise*3.)
 
+# Scatter low vegetation along field margins, leaving doors and paths clear.
+# Use grid coordinates so revisiting a map never reshuffles the plants.
+static func meadow(batch,meta,room,p:Vector3,i:int):
+	var seed_value=posmod(hash(Vector2i(int(p.x),int(p.z))),1009)
+	if seed_value>340: return
+	var width=int(room.width)
+	if i<width or i+width>=room.cells.size() or i%width in [0,width-1]: return
+	var margin=false
+	for neighbor in [i-1,i+1,i-width,i+width]:
+		match meta.tiles[neighbor]:
+			"tree","shrub","cliff","fence","water","flowers": margin=true
+			"foundation","stairs","sign","ledge": return
+	if not margin and seed_value>55: return
+	var angle=seed_value*.73
+	var at=p+Vector3(sin(angle),0,cos(angle))*.24
+	batch.stamp("blade_tuft",at,Vector3(.42,.21,.42),"grass_76ac37",angle)
+	if margin and seed_value%3==0:
+		batch.flower(at+Vector3(.16,0,.08),["fff6d0","f5b858","d9b8ff"][(seed_value/3)%3])
+		batch.flower(at+Vector3(-.12,0,-.17),"fff7d9")
+	elif seed_value%4==0:
+		batch.stamp("rock",at+Vector3(.2,.03,.1),Vector3(.19,.13,.23),"918c70",angle)
+
 # Dress only wide, solid plateaus. Narrow ledges, stairs and their
 # approaches keep the original silhouette and unobstructed walking space.
 static func plateau(batch,meta,room,x:int,z:int):
-	if x%2 or z%2 or x<1 or z<1 or x+2>=room.width or z+2>=room.height: return
+	if x<1 or z<1 or x+1>=room.width or z+1>=room.height: return
 	var width=int(room.width)
+	var noise=posmod(hash(Vector2i(x,z)),997)/997.
+	# Narrow terraces get low plants, never full trees above a path.
+	if x%2 or z%2 or x+2>=width or z+2>=room.height:
+		if noise<.38 and meta.tiles[z*width+x-width]=="cliff" and int(room.cells[z*width+x])&0xc00:
+			var top=Vector3(x+.5+sin(noise*74.)*.19,1.27,z+.5+cos(noise*52.)*.21)
+			batch.stamp("blade_tuft",top,Vector3(.72,.39,.72)*(.58+noise*1.35),"grass_81b640",noise*12.)
+			if noise<.14: batch.flower(top+Vector3(.26,0,.13),"ffdf96")
+		return
 	for dz in range(-1,3):
 		for dx in range(-1,3):
 			var i=(z+dz)*width+x+dx
 			if meta.tiles[i]!="cliff" or not (int(room.cells[i])&0xc00): return
-	var noise=posmod(hash(Vector2i(x,z)),997)/997.
 	var p=Vector3(x+1.,1.27,z+1.)
 	if noise<.44: batch.tree(p,roundi(noise*31),noise<.26)
 	elif noise<.83: ridge(batch,p,noise,1.69,false)

@@ -165,7 +165,14 @@ void fragment(){
 	if kind=="foliage":
 		var shader=Shader.new(); shader.code="""shader_type spatial;
 render_mode cull_disabled;
-void fragment(){ ALBEDO=COLOR.rgb; ROUGHNESS=.83; BACKLIGHT=COLOR.rgb*.13; }
+varying vec3 shade;
+void vertex(){
+ vec2 origin=MODEL_MATRIX[3].xz;
+ float hue=sin(dot(origin,vec2(.57,1.17))+.38*sin(origin.y));
+ shade=mix(vec3(.64,.94,1.28),vec3(1.36,1.12,.83),hue*.5+.5);
+ VERTEX.x+=.018*VERTEX.y*sin(TIME*1.6+dot(origin,vec2(.4,.63)));
+}
+void fragment(){ ALBEDO=COLOR.rgb*shade; ROUGHNESS=.83; BACKLIGHT=COLOR.rgb*.13; }
 """
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	if kind=="swim_ripple":

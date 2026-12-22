@@ -1,5 +1,7 @@
 # Data and artwork
 
+- The stadium title illustration and the clearing, grove, plaza and terrain artwork in `assets/stadium-horizon.png` and `assets/field-*.png` were generated for this project with OpenAI ImageGen.
+
 - Pokémon species data, modern base stats, types, move metadata and recorded learnsets: [Pokémon Showdown](https://github.com/smogon/pokemon-showdown), via the public JSON endpoints at `https://play.pokemonshowdown.com/data/`. Exact source URLs and snapshot SHA-256 hashes are saved in `data/sources.json`.
 - Pokémon sprites: [PokéAPI sprites repository](https://github.com/PokeAPI/sprites), `sprites/pokemon/{national-dex-number}.png`. The repository distributes Pokémon artwork; these are not original drawings by this project. Pokémon characters and original artwork belong to their respective rights holders.
 - Arena visuals, interface, combat implementation and synthesized sound effects: this prototype.

@@ -267,8 +267,6 @@ func reset():
 		if enemy_party.is_empty(): enemy.data = move_editor.configured(enemy.data,false,0)
 		player.hp=player.data.hp; enemy.hp=enemy.data.hp
 		for member in player_states: member.hp=member.data.hp
-	rocks = [{"pos": Vector2(600, 240), "hp": 55.0}, {"pos": Vector2(900, 515), "hp": 55.0}, {"pos": Vector2(1150, 150), "hp": 55.0}, {"pos": Vector2(340, 590), "hp": 55.0}]
-	for rock in rocks: rock.pos *= Vector2(1.6, 1.6)
 	fields.reset(self,arena_choice.selected if arena_choice != null else 0)
 	shots.clear()
 	particles.clear()
@@ -817,6 +815,12 @@ func shot_target(shot: Dictionary) -> Dictionary:
 	if not shot.friendly and not doubles.active(self): return player
 	return shot.get("target",enemy if shot.friendly else player)
 
+func entry_fraction(start: Vector2, end: Vector2, center: Vector2, radius: float) -> float:
+	if start.distance_squared_to(center)<=radius*radius: return 0.
+	if start==end: return INF
+	var t=Geometry2D.segment_intersects_circle(start,end,center,radius)
+	return t if t>=0. else INF
+
 func update_projectiles(dt: float):
 	for shot in shots: steer_homing(shot, dt)
 	clashes.prepare(self,dt)
@@ -825,20 +829,36 @@ func update_projectiles(dt: float):
 		if shot.has("skill"):
 			skills.tick(self, shot, dt)
 			continue
+		var before:Vector2=shot.pos
+		shot.pos+=shot.vel*minf(shot.life,dt)
 		shot.life -= dt
 		shot.age = shot.get("age", 0.0) + dt
-		shot.pos += shot.vel * dt
+		# Resolve the first contact over the full step, even if a single
+		# frame would carry the projectile past both cover and its target.
+		var first=INF
+		var contact={}
+		var blocked=false
 		for target in opponents(shot.friendly):
-			if target.hp>0 and shot.life > 0 and shot.pos.distance_to(target.pos) < shot.radius + 19:
-				hit(target, shot.damage, shot.vel.normalized(), shot.friendly, shot.move, shot.get("owner", {}), shot.get("attack_snapshot", {}))
-				shot.life = 0
+			if target.hp<=0: continue
+			var t=entry_fraction(before,shot.pos,target.pos,shot.radius+19.)
+			if t<first:
+				first=t
+				contact=target
 		for rock in rocks:
-			if rock.hp > 0 and shot.life > 0 and shot.pos.distance_to(rock.pos) < 25 + shot.radius:
-				rock.hp -= shot.damage
-				shot.life = 0
-				burst(shot.pos, Color("a2b1a0"), 15)
-				if rock.hp <= 0:
-					shake = 6
+			if rock.hp<=0: continue
+			var t=entry_fraction(before,shot.pos,rock.pos,shot.radius+25.)
+			if t<first:
+				first=t
+				contact=rock
+				blocked=true
+		if first!=INF:
+			shot.pos=before.lerp(shot.pos,first)
+			shot.life=0
+			if blocked:
+				fields.hit_cover(self,contact,shot.damage,shot.pos,Color("a2b1a0"),15)
+				if contact.hp<=0: shake=6
+			else:
+				hit(contact,shot.damage,shot.vel.normalized(),shot.friendly,shot.move,shot.get("owner",{}),shot.get("attack_snapshot",{}))
 		if not FIELD.grow(30).has_point(shot.pos):
 			shot.life = 0
 	shots = shots.filter(func(s): return s.life > 0)
@@ -1120,8 +1140,7 @@ func _draw():
 	draw_arena()
 	draw_trainer(true)
 	draw_trainer(false)
-	var sorted_rocks = rocks.duplicate()
-	for rock in sorted_rocks:
+	for rock in rocks:
 		draw_rock(rock)
 	for shot in shots:
 		if shot.get("skill", "") == "wave": skills.draw(self, shot)
@@ -1150,6 +1169,7 @@ func _draw():
 		else:
 			var tint=Color(p.color,p.life/p.max_life)
 			match p.get("shape",""):
+				"leaf": draw_line(p.pos,p.pos+Vector2.from_angle(p.life*12+p.vel.x)*9,tint,4,true)
 				"spark": draw_line(p.pos,p.pos-p.vel.normalized()*p.size*3,tint,2,true)
 				"drop": draw_circle(p.pos,p.size,tint); draw_line(p.pos,p.pos-p.vel.normalized()*p.size*2,tint,2,true)
 				"ember": draw_circle(p.pos,p.size,tint)
@@ -1174,7 +1194,7 @@ func _draw():
 	draw_set_transform(Vector2.ZERO)
 	for mask in [Rect2(0,0,1280,180), Rect2(0,780,1280,180), Rect2(0,180,40,600), Rect2(1240,180,40,600)]:
 		draw_rect(mask, Color("0b171f"))
-	label_at(fields.LABELS[fields.active].to_upper() + "   /   KANTO + EXTRAS", Vector2(40, 30), 12, MINT)
+	label_at(fields.LABELS[fields.active].to_upper() + "   /   " + weather.kind.to_upper(), Vector2(40, 30), 14, MINT)
 	if not adventure.in_battle or adventure.progress_time<=0: label_at("POKÉMON  ARENA", Vector2(40, 66), 29)
 	label_at("REAL-TIME POKÉMON BATTLES", Vector2(1000, 36), 13, Color("88a0a4"))
 	label_at(("VS " + opponent_name().to_upper() + " / " + str(enemy_party_size()) + " POKÉMON") if not enemy_party.is_empty() else "6 VS 6   /   TEAM BATTLE" if team_mode else "1 VS 1   /   DUEL", Vector2(976, 63), 14, GOLD)
@@ -1213,7 +1233,8 @@ func draw_hud():
 		var f = player if friendly else enemy
 		var x = 40 if friendly else 720
 		var accent = MINT if friendly else Color("f18c71")
-		panel(Rect2(x, 75, 520, 100), Color("152734"), Color("607989"))
+		panel(Rect2(x, 75, 520, 100), Color("152734"), Color("385467"))
+		draw_rect(Rect2(x,75,520,3),accent)
 		panel(Rect2(x + 6, 82, 80, 80), Color("304557"), GOLD)
 		var texture = portrait(f.data)
 		if texture:
@@ -1226,10 +1247,17 @@ func draw_hud():
 			label_at(type.to_upper(), Vector2(type_x + 5, 118), 10, INK)
 			type_x += 83
 		var ratio: float = f.hp / f.data.hp
-		bar(Vector2(x + 96, 140), 330, ratio, MINT if ratio > 0.5 else GOLD if ratio > 0.2 else Color("f7756b"), 19)
+		var hp_color=MINT if ratio > 0.5 else GOLD if ratio > 0.2 else Color("f7756b")
+		bar(Vector2(x + 96, 140), 330, ratio, hp_color, 19)
+		draw_rect(Rect2(x+96,140,330*clampf(ratio,0,1),4),Color(1,1,1,.23))
+		for segment in range(1,10):
+			draw_rect(Rect2(x+96+segment*33,140,1,19),Color("0c223458"))
 		label_at("%d" % f.hp, Vector2(x + 437, 157), 18)
 		bar(Vector2(x + 96, 165), 330, f.energy / 100.0, Color("6fb9f4"), 3)
-		label_at((abilities.name_of(f)+" / "+Conditions.summary(f)+(" / SPRINT" if f.get("sprinting",false) else "")).left(55), Vector2(x + 96, 134), 10, GOLD)
+		var details=PackedStringArray([abilities.name_of(f)])
+		if Conditions.summary(f)!="": details.append(Conditions.summary(f))
+		if f.get("sprinting",false): details.append("SPRINT")
+		label_at(" / ".join(details).left(55), Vector2(x + 96, 134), 10, GOLD)
 		var active = player_active if friendly else enemy_active
 		for i in range((player_states.size() if friendly else enemy_party_size()) if team_mode else 1):
 			var pos = Vector2(x + 435 + (i % 3) * 32, 93 + (i / 3) * 30)
@@ -1256,17 +1284,7 @@ func draw_arena():
 	art.arena(self)
 
 func draw_rock(rock: Dictionary):
-	var p: Vector2 = rock.pos
-	if rock.hp <= 0:
-		for i in range(5):
-			draw_rect(Rect2(p + Vector2(i * 9 - 22, sin(i * 5) * 10), Vector2(7, 5)), Color("777b68"))
-		return
-	draw_ellipse(p + Vector2(4, 12), Vector2(35, 15), Color(0.1, 0.17, 0.15, 0.25))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-27, 11), p + Vector2(-25, -15), p + Vector2(-9, -30), p + Vector2(15, -26), p + Vector2(29, -6), p + Vector2(26, 15)]), Color("596b65"))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-25, -15), p + Vector2(-9, -30), p + Vector2(15, -26), p + Vector2(24, -8), p + Vector2(-1, -6)]), Color("94a497"))
-	draw_line(p + Vector2(-1, -6), p + Vector2(7, 8), Color("435951"), 3)
-	if rock.hp < 55:
-		bar(p + Vector2(-22, 21), 44, rock.hp / 55.0, Color("afbd9d"), 3)
+	fields.scenery.cover(self,rock)
 
 func draw_ellipse(center: Vector2, radii: Vector2, color: Color):
 	var points = PackedVector2Array()
@@ -1506,15 +1524,19 @@ func draw_moves():
 		var move: Dictionary = weather.prepare(player.data.moves[i])
 		var type_color = Dex.color(move.type)
 		var x = 40 + i * 247
-		panel(Rect2(x, 678, 233, 78), Color("142831"), Color("726747") if cooldowns[i] <= 0 else Color("29424b"))
-		label_at(keys[i] + "  " + move.type.to_upper(), Vector2(x + 12, 698), 11, type_color)
+		var remaining = maxf(cooldowns[i], player.get("action_lock", 0.0))
+		var ready=remaining<=0 and player.energy>=move.cost and (support.pp_limit(move)<=0 or support.pp(player,move)>0)
+		panel(Rect2(x, 678, 233, 78), Color("142831").lerp(type_color,.09 if ready else .01), Color("385467"))
+		draw_rect(Rect2(x,678,5,78),type_color if ready else type_color.darkened(.58))
+		label_at(keys[i] + "  " + move.type.to_upper(), Vector2(x + 12, 698), 12, type_color)
 		label_at(move.name.to_upper(), Vector2(x + 12, 721), 15)
 		label_at(move_description(move, Conditions.types(enemy)), Vector2(x + 12, 742), 11, Color("91a6a7"))
 		label_at(str(int(move.cost)) + " EN", Vector2(x + 185, 698), 10, Color("91a6a7"))
 		if support.pp_limit(move)>0: label_at("PP %d/%d"%[support.pp(player,move),support.pp_limit(move)],Vector2(x+170,742),10,GOLD)
-		var remaining = maxf(cooldowns[i], player.get("action_lock", 0.0))
 		if remaining > 0:
-			bar(Vector2(x, 753), 233, 1 - cooldowns[i] / (12.0 if move.id in support.PROTECT else move.cooldown), type_color, 3)
+			var cooldown=12.0 if move.id in support.PROTECT else maxf(.01,move.cooldown)
+			var fraction=maxf(cooldowns[i]/cooldown,player.get("action_lock",0.)/maxf(1.,player.get("last_move",{}).get("action_delay",1.)))
+			bar(Vector2(x, 752), 233, 1.-fraction, type_color, 4)
 			label_at("%.1fs" % remaining, Vector2(x + 184, 720), 12, GOLD)
 	panel(Rect2(1028, 678, 212, 78), Color("142831"))
 	label_at(controls.text("battle_sprint")+" / SPRINT", Vector2(1042, 704), 16, MINT)

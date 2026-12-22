@@ -160,9 +160,8 @@ func tick(c, s, dt):
 	for i in range(c.rocks.size()):
 		var rock = c.rocks[i]
 		if rock.hp > 0 and i not in s.rocks_hit and contains(s, rock.pos, old):
-			rock.hp -= s.damage
+			c.fields.hit_cover(c,rock,s.damage,rock.pos,s.color,8)
 			s.rocks_hit.append(i)
-			c.burst(rock.pos, s.color, 8)
 	if s.skill in ["lightning", "rocks", "vortex", "psychic"]:
 		# The impact is instantaneous; the remaining lifetime is only visual.
 		s.hit_done = true
@@ -382,6 +381,14 @@ func minimap(c):
 	c.draw_rect(rect.grow(5), Color(0.03,0.1,0.14,0.85))
 	c.draw_rect(rect, Color("42636b"))
 	var ratio: Vector2 = rect.size / c.FIELD.size
+	if c.fields.active in [4,9]:
+		c.draw_rect(Rect2(rect.position+Vector2(240,170)*ratio,Vector2(1920,860)*ratio),Color("216186"))
+		for p in c.fields.islands(): c.draw_ellipse(rect.position+p*ratio,Vector2(145,100)*ratio,Color("9fb68a"))
+	for obstacle in c.rocks:
+		if obstacle.hp<=0: continue
+		var marker=rect.position+obstacle.pos*ratio
+		c.draw_circle(marker,3.8,Color("142b36"))
+		c.draw_circle(marker,2.7,Color("b2d667") if obstacle.has("tree") else Color("c6b6a2"))
 	c.draw_rect(Rect2(rect.position + c.camera_offset * ratio, Vector2(1200,600) / c.ARENA_SCALE * ratio), Color(0.9,1,1,0.45), false, 1)
 	for friendly in [true, false]:
 		c.draw_circle(rect.position + c.trainer_position(friendly) * ratio, 3, c.GOLD)

@@ -90,6 +90,7 @@ func defense(target, physical: bool) -> float:
 
 func draw(c):
 	var rect = Rect2(40,180,1200,600)
+	if kind=="clear": return
 	if kind == "sun":
 		c.draw_rect(rect, Color(1.0,0.76,0.25,0.07))
 		for i in range(5):

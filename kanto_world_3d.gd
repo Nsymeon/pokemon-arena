@@ -377,6 +377,8 @@ func build_terrain(map_id: String, cooperative: bool=false):
 					kit.shore(p,direction)
 			"tree":
 				pass
+			"lawn":
+				if outside: scenery.meadow(kit,meta,room,p,i)
 			"shrub": kit.tree(p,x+z,true)
 			"grass":
 				for j in range(2):
