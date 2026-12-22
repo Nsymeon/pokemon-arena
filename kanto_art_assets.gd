@@ -1,6 +1,23 @@
 extends RefCounted
 # Reusable art meshes: build once, instance across the world.
 const MESHES=["crown","blade_tuft","roof_shingle","contact_plane","cliff_face","rock_surface"]
+# The wall, its rim and its relief share an XZ origin per tile. Scale
+# around ground level so all three stay together, including in shadows.
+const CUTAWAY="""
+uniform vec2 player;
+uniform vec2 observer;
+uniform vec2 toward_camera;
+float cover(vec2 q){
+ float ahead=dot(q,toward_camera);
+ float side=abs(dot(q,vec2(-toward_camera.y,toward_camera.x)));
+ return smoothstep(.05,.54,ahead)*(1.-smoothstep(1.35,2.85,ahead))*(1.-smoothstep(.72,1.96,side));
+}
+void lower_wall(inout vec3 local, mat4 model){
+ vec2 cell=model[3].xz;
+ float fade=max(cover(cell-player),cover(cell-observer));
+ local.y-=.74*fade*(local.y+model[3].y/model[1].y);
+}
+"""
 var cache={}
 func mesh(kind: String) -> Mesh:
 	if cache.has(kind): return cache[kind]
@@ -64,8 +81,11 @@ func mesh(kind: String) -> Mesh:
 	st.index(); st.generate_normals(); var result=st.commit(); cache[kind]=result; return result
 
 func material(kind: String) -> Material:
-	if kind=="cave_cap":
+	var cutaway=kind in ["cave_wall","cave_roof"]
+	var vertex_cut="lower_wall(VERTEX,MODEL_MATRIX);" if cutaway else ""
+	if kind in ["cave_cap","cave_roof"]:
 		var shader=Shader.new(); shader.code="""shader_type spatial;
+%s
 varying vec3 p;
 float relief(vec2 q){
  return .17+.06*sin(q.x*3.+sin(q.y*2.4))+.05*cos(q.y*4.3+q.x*1.7)+.025*sin(q.x*9.-q.y*6.);
@@ -73,6 +93,7 @@ float relief(vec2 q){
 void vertex(){
  p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  VERTEX.y+=relief(p.xz);
+ %s
  float dx=(relief(p.xz+vec2(.02,0.))-relief(p.xz-vec2(.02,0.)))/.04;
  float dz=(relief(p.xz+vec2(0.,.02))-relief(p.xz-vec2(0.,.02)))/.04;
  NORMAL=normalize(vec3(-dx,1.,-dz));
@@ -81,7 +102,7 @@ void fragment(){
  float grain=sin(p.x*61.+p.z*17.)*sin(p.z*49.-p.x*21.);
  ALBEDO=vec3(.27,.29,.27)*(1.+grain*.045+relief(p.xz)*.2); ROUGHNESS=.97;
 }
-"""
+""" % [CUTAWAY if cutaway else "",vertex_cut]
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	if kind in ["waterfall","shore_foam"]:
 		var shader=Shader.new(); shader.code="""shader_type spatial;
@@ -98,17 +119,18 @@ void fragment(){
 }
 """
 		var mat=ShaderMaterial.new(); mat.shader=shader; mat.set_shader_parameter("falling",1. if kind=="waterfall" else 0.); return mat
-	if kind=="stone":
+	if kind in ["stone","cave_wall"]:
 		var shader=Shader.new(); shader.code="""shader_type spatial;
+%s
 varying vec3 p;
-void vertex(){p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+void vertex(){%s p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
  float grain=sin(p.x*59.+p.y*19.)*sin(p.z*47.+p.y*71.);
  float strata=sin((p.y+p.x*.23+p.z*.17)*16.+sin(p.x*3.)*.5);
  ALBEDO=vec3(.29,.32,.31)*(1.+grain*.06-smoothstep(.9,.99,strata)*.18);
  ROUGHNESS=.96;
 }
-"""
+""" % [CUTAWAY if cutaway else "",vertex_cut]
 		var mat=ShaderMaterial.new(); mat.shader=shader; return mat
 	if kind=="quilt":
 		var shader=Shader.new(); shader.code="""shader_type spatial;

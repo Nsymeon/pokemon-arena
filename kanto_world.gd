@@ -507,11 +507,18 @@ func draw_stair_signs():
 	if a.dialog!="" or scenes.active or a.modal!="": return
 	if view3d.enabled and (view3d.loaded!=current or not view3d.active): return
 	var routes=stair_routes(current)
+	var cave=view3d.enabled and view3d.catalog[current].cave
+	var reach=TILE*(5.5 if cave else 3.5)
+	var player_bounds=Rect2()
+	if cave:
+		var feet=view3d.screen_point(a.position_world)
+		player_bounds=Rect2(feet-Vector2(34,80),Vector2(68,91))
 	for cell in routes:
 		var at=(Vector2(cell)+Vector2(.5,.5))*TILE
-		if at.distance_squared_to(a.position_world)>TILE*TILE*3.5*3.5: continue
+		if at.distance_squared_to(a.position_world)>reach*reach: continue
 		var info=routes[cell]
-		var p=view3d.screen_point(at,1.3 if info.ladder and not info.down else 1.) if view3d.enabled else flat_origin()+at*flat_zoom-Vector2(0,39)
+		var marker_height=1.3 if info.ladder and (cave or not info.down) else 1.
+		var p=view3d.screen_point(at,marker_height) if view3d.enabled else flat_origin()+at*flat_zoom-Vector2(0,39)
 		if routes.has(cell+Vector2i.RIGHT): p.x-=5.
 		if routes.has(cell+Vector2i.LEFT): p.x+=5.
 		p=p.round()
@@ -519,6 +526,9 @@ func draw_stair_signs():
 		var tint=Color("ffcc81") if info.down else Color("83ead9")
 		var width=ceilf(a.font.get_string_size(info.label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+29.
 		var corner=p-Vector2(roundf(width*.5),25)
+		if cave and player_bounds.intersects(Rect2(corner,Vector2(width,23))):
+			corner.x=player_bounds.end.x+4 if corner.x+width*.5>=player_bounds.get_center().x else player_bounds.position.x-width-4
+			a.draw_line(p,Vector2(clampf(p.x,corner.x,corner.x+width),corner.y+21),tint,1.5,true)
 		a.draw_style_box(view3d.bubble(),Rect2(corner,Vector2(width,23)))
 		var tip=corner+Vector2(11,11)
 		var dy=3 if info.down else -3

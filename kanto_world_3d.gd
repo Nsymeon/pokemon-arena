@@ -147,6 +147,16 @@ func _process(dt):
 			if key=="player" or scene_key=="" or not str(key).begins_with(scene_key): continue
 			if w.scenes.positions.has(scene_key): move_actor(actors[key],w.scenes.positions[scene_key],w.scenes.actor.get("look",Vector2.DOWN),w.scenes.actor.get("walking",false))
 	dialogue_view.update(self,target,dt)
+	if catalog[loaded].cave:
+		var player=target+dialogue_view.framing_offset
+		var other=actors[dialogue_view.partner].position if dialogue_view.partner!="" else player
+		var direction=Vector2(sin(dialogue_view.yaw),cos(dialogue_view.yaw))
+		for key in ["cave_wall","cave_roof"]:
+			if not kit.materials.has(key): continue
+			var mat=kit.materials[key]
+			mat.set_shader_parameter("player",Vector2(player.x,player.z))
+			mat.set_shader_parameter("observer",Vector2(other.x,other.z))
+			mat.set_shader_parameter("toward_camera",direction)
 	a.queue_redraw()
 
 func build():
@@ -164,6 +174,7 @@ func build():
 	default_size=12. if outside or cave else clampf(w.room().height*.69,9.5,13.8)
 	scenery.reset(self)
 	dialogue_view.reset()
+	if cave: dialogue_view.pitch=dialogue_view.CAVE_PITCH
 	camera.size=default_size
 	for node in map_cache.values(): node.visible=false
 	if not map_cache.has(loaded): build_terrain(loaded); map_cache[loaded]=terrain
@@ -190,6 +201,15 @@ func build():
 	keep_focus=false
 	sync_actors(); sync_props()
 	map_build_ms=Time.get_ticks_msec()-started
+
+# Retain a visible stone boundary on the near side of a passage. Keep a
+# lower lip at ladders and exits even when the player is still far away.
+static func cave_height(meta,events,index:int,width:int) -> float:
+	if index<width: return 1.
+	var behind=index-width
+	if int(events.behavior[behind]) in [0x61,0x65]: return .12
+	if meta.tiles[behind] not in ["cliff","void"]: return .52
+	return 1.
 
 func build_terrain(map_id: String, cooperative: bool=false):
 	# Each pending map owns its stamp list. It can yield between small chunks
@@ -232,8 +252,13 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	for i in ladders:
 		var cell=Vector2i(i%width,int(i/width))
 		if not routes.has(cell): continue
-		var hole=kit.ladder(Vector3(cell.x+.5,0,cell.y+.5),routes[cell].down)
+		var alcove=cell.y>0 and cell.x>0 and cell.x<width-1 and meta.tiles[i-width]=="cliff" and meta.tiles[i-1]=="cliff" and meta.tiles[i+1]=="cliff"
+		var hole=kit.ladder(Vector3(cell.x+.5,0,cell.y+.5),routes[cell].down,alcove)
 		if hole.has_area(): openings.append(hole)
+	if cave:
+		for door in room.warps:
+			if int(w.events.catalog[loaded].behavior[int(door.y)*width+int(door.x)])==0x65:
+				kit.cave_threshold(Vector3(door.x+.5,0,door.y+.5))
 	terrain.set_meta("stair_count",flights.size())
 	terrain.set_meta("openings",openings)
 	var base="6e9867" if outside else "6f7569" if cave else "a9a18e"
@@ -244,7 +269,9 @@ func build_terrain(map_id: String, cooperative: bool=false):
 	var ground_image: Image
 	if cooperative:
 		image_thread=Thread.new(); image_thread.start(load_ground.bind(str(meta.ground)))
-		while image_thread.is_alive():
+		# Once the player enters this map, finish the pending preload before
+		# build() exposes the cached node, including its ladder and wall batches.
+		while image_thread.is_alive() and map_id!=w.current:
 			await stream_step
 			if closing:
 				image_thread.wait_to_finish(); image_thread=null; return
@@ -283,7 +310,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			for edits in w.events.catalog[loaded].get("patches",{}).values():
 				for edit in edits: original_tiles[int(edit.y)*width+int(edit.x)]=true
 	for i in room.cells.size():
-		if cooperative and i%24==0 and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and i%24==0 and Time.get_ticks_usec()-slice_started>2500:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
@@ -366,17 +393,18 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			"sand": pass
 			"cliff":
 				# Contiguous layered rock faces, with recessed joints and turf caps.
-				var rock_colors=["cliff_outdoor","cliff_outdoor","cliff_outdoor"] if not cave else ["stone","stone","stone"]
-				kit.stamp("box",p+Vector3(0,.59,0),Vector3(1.0,1.18,1.0),rock_colors[0])
+				var rock="cave_wall" if cave else "cliff_outdoor"
+				var h=cave_height(meta,w.events.catalog[loaded],i,width) if cave else 1.
+				kit.stamp("box",p+Vector3(0,.59*h,0),Vector3(1.0,1.18*h,1.0),rock)
 				for direction in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 					var next=Vector2i(x,z)+direction
 					if next.x<0 or next.y<0 or next.x>=width or next.y>=height: continue
 					if meta.tiles[next.y*width+next.x]=="cliff": continue
-					kit.stamp_pose("cliff_face",Transform3D(Basis(Vector3.UP,atan2(direction.x,direction.y))*Basis.from_scale(Vector3(1.,1.18,1.)),p),rock_colors[1])
-				kit.stamp("box",p+Vector3(0,1.2,0),Vector3(1.0,.14,1.0),"turf" if not cave else "stone")
+					kit.stamp_pose("cliff_face",Transform3D(Basis(Vector3.UP,atan2(direction.x,direction.y))*Basis.from_scale(Vector3(1.,1.18*h,1.)),p),rock)
+				kit.stamp("box",p+Vector3(0,1.2*h,0),Vector3(1.0,.14*h,1.0),"turf" if not cave else rock)
 				if outside: scenery.plateau(kit,meta,room,x,z)
 				if cave:
-					kit.stamp("rock_surface",p+Vector3(0,1.27,0),Vector3.ONE,"cave_cap")
+					kit.stamp("rock_surface",p+Vector3(0,1.27*h,0),Vector3(1,h,1),"cave_roof")
 			"stairs":
 				if x>0 and meta.tiles[i-1]=="stairs": continue
 				var span=1
@@ -431,14 +459,14 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		kit.building(rect,str(b[4]),str(b[5]),doors)
 	for tree in meta.get("trees",[]):
 		kit.tree(Vector3(float(tree[0]),0,float(tree[1])),int(tree[0])+int(tree[1]),bool(tree[2]))
-		if cooperative and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
 			slice_started=Time.get_ticks_usec()
 	for batch in kit.batches.keys():
 		kit.flush_batch(terrain,batch)
-		if cooperative and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
@@ -457,7 +485,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			else: kit.doorway(p,not ("MART" in loaded or "POKEMON_CENTER" in loaded),.94)
 	for batch in kit.batches.keys():
 		kit.flush_batch(terrain,batch)
-		if cooperative and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return

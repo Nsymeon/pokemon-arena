@@ -1,6 +1,7 @@
 extends RefCounted
 
 const WALK_PITCH=0.799
+const CAVE_PITCH=0.942
 var yaw=0.
 var pitch=WALK_PITCH
 var angle=0.
@@ -109,7 +110,7 @@ func update(view, player: Vector3, dt: float):
 	else:
 		partner=""
 		angle=0.
-		elevation=WALK_PITCH
+		elevation=CAVE_PITCH if view.catalog[view.loaded].cave else WALK_PITCH
 	var blend=1.-exp(-dt*7.2)
 	framing_offset=framing_offset.lerp(offset,blend)
 	if view.actors.has("player"): view.actors.player.position+=framing_offset

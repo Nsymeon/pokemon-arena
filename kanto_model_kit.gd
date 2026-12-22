@@ -609,7 +609,16 @@ func exhibit(at: Vector3, size: Vector2, subject: String):
 			if subject=="aerodactyl":
 				for finger in range(3): stamp("softbox",at+Vector3(-.5+finger*.4,.77,side*.65),Vector3(.09,.09,.9),bone,side*(.5+finger*.3))
 
-func ladder(at: Vector3, down: bool) -> Rect2:
+func cave_threshold(at: Vector3):
+	# Mark the south passage on its real trigger, even against a solid rim.
+	stamp("softbox",at+Vector3(0,.026,.07),Vector3(.93,.05,.82),"635042")
+	for side in [-1,1]:
+		stamp("box",at+Vector3(side*.43,.065,.07),Vector3(.06,.045,.78),"ddbb79")
+		for z in [-.11,.16]:
+			var beam=Basis(Vector3.UP,side*.54)*Basis.from_scale(Vector3(.35,.029,.083))
+			stamp_pose("box",Transform3D(beam,at+Vector3(side*.134,.074,z)),"ffdf99")
+
+func ladder(at: Vector3, down: bool, alcove: bool=false) -> Rect2:
 	if not down:
 		stamp("contact_plane",at+Vector3.UP*.02,Vector3(1.,1,.86),"contact_shadow")
 		var slope=Basis(Vector3.RIGHT,-.21)
@@ -618,10 +627,18 @@ func ladder(at: Vector3, down: bool) -> Rect2:
 		for rung in 5: stamp("softbox",at+Vector3(0,.14+rung*.25,-.025-rung*.053),Vector3(.72,.08,.105),"e7c68a")
 		return Rect2()
 	stamp("box",at-Vector3.UP*.66,Vector3(.91,.10,.94),"26262c")
+	# In a three-sided recess the only approach is from directly below.
+	# Raise the handholds above the player's hat and mark the way down.
+	var grip=.91 if alcove else .26
 	for side in [-1,1]:
 		stamp("box",at+Vector3(side*.427,-.3,0),Vector3(.062,.66,.95),"5b5048")
 		stamp("box",at+Vector3(0,-.3,side*.44),Vector3(.79,.66,.06),"5b5048")
-		stamp("softbox",at+Vector3(side*.31,-.27,-.28),Vector3(.09,.82,.09),"af7c4c")
+		stamp("softbox",at+Vector3(side*.31,(grip-.68)*.5,-.28),Vector3(.09,grip+.68,.09),"af7c4c")
+		stamp("softbox",at+Vector3(side*.31,grip,-.28),Vector3(.13,.08,.13),"ffcf76")
+		if alcove:
+			var bar=Basis(Vector3.BACK,side*.54)*Basis.from_scale(Vector3(.30,.085,.10))
+			stamp_pose("box",Transform3D(bar,at+Vector3(side*.114,.73,-.28)),"ffdf99")
+		stamp("box",at+Vector3(side*.433,.047,0),Vector3(.085,.075,.94),"b6804b")
 	for rung in 4:
 		stamp("softbox",at+Vector3(0,.035-rung*.17,-.28),Vector3(.68,.075,.09),["efce8d","c49861","906846","634837"][rung])
 	return Rect2(at.x-.45,at.z-.47,.9,.94)
