@@ -4,6 +4,15 @@ extends RefCounted
 const HIDEOUT="MAP_CELADON_CITY_GAME_CORNER"
 const ROOF="MAP_CELADON_CITY_DEPARTMENT_STORE_ROOF"
 
+# Only the old 2D stair illustrations occupy these margins. In 3D the
+# treads and rails end before them. Do not clear matching wall tiles
+# elsewhere or change the entrance that triggers the floor transition.
+const OPEN_MARGINS={
+	"MAP_PEWTER_CITY_MUSEUM_1F":[Vector2i(11,6),Vector2i(9,9),Vector2i(10,9),Vector2i(11,9)],
+	"MAP_PEWTER_CITY_MUSEUM_2F":[Vector2i(8,6),Vector2i(8,9),Vector2i(9,9),Vector2i(10,9)],
+	"MAP_PALLET_TOWN_PLAYERS_HOUSE_2F":[Vector2i(8,3),Vector2i(9,3)]
+}
+
 static func floor_label(id: String) -> String:
 	for part in id.split("_"):
 		if part.ends_with("F") and part.trim_suffix("F").trim_prefix("B").is_valid_int():

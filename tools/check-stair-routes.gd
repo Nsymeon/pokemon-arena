@@ -56,6 +56,68 @@ func audit(c, w, catalog):
 	c.check(stair_count==162 and ladder_count==142 and down_count==151,"All floor changes present")
 	print("STAIR AUDIT: ",stair_count," stairs / ",ladder_count," ladders / ",down_count," openings")
 
+func check_landings(c,w,catalog):
+	var a=c.adventure
+	var rendering=w.view3d.enabled
+	var previous=w.current
+	w.view3d.enabled=true
+	var checked=0
+	for id in catalog:
+		var meta=catalog[id]
+		if not meta.flights.any(func(f):return f[3]>1.): continue
+		w.current=id
+		w.events.refresh()
+		var room=w.maps[id]
+		# Check the reserved tiles immediately outside the modeled stair run.
+		# The back wall and the tunnel perimeter remain solid.
+		for f in meta.flights:
+			if f[3]<=1.: continue
+			var start=Vector2i(f[0],f[1])
+			for value in meta.stairs:
+				var cell=Vector2i(int(value)%int(room.width),int(value)/int(room.width))
+				var along=(cell.x-start.x)*int(f[2])
+				if cell.y<2 or along<1 or along>=roundi(f[3]): continue
+				var floor_tile=(Vector2(cell)+Vector2.ONE*.5)*w.TILE
+				var off_stair=cell.y>start.y or cell.y<=start.y-ceili(f[4]-.5)
+				if off_stair:
+					c.check(not w.terrain_blocked(floor_tile),"Clear landing "+id+" "+str(cell))
+					if int(room.cells[int(value)])&0xc00: checked+=1
+				else:
+					c.check(w.terrain_blocked(floor_tile),"Solid stair body "+id+" "+str(cell))
+	c.check(checked==10,"All ten old stair margins covered")
+	for spec in [["MAP_PEWTER_CITY_MUSEUM_1F",10,6,1],["MAP_PEWTER_CITY_MUSEUM_2F",9,6,-1],["MAP_PALLET_TOWN_PLAYERS_HOUSE_2F",7,3,1]]:
+		w.current=spec[0]; w.scenes.reset(); w.events.refresh()
+		w.stepping=false; w.warp_latch=""
+		a.position_world=Vector2(spec[1]+.5,spec[2]+.5)*w.TILE
+		var dest=a.position_world+Vector2(spec[3],0)*w.TILE
+		c.check(w.click_destination_allowed(dest),"Clickable landing "+spec[0])
+		c.click_destination=dest; c.click_move=true
+		for frame in 5: w.tick(.05)
+		c.check(a.position_world==dest and w.current==spec[0],"Move onto landing "+spec[0])
+		c.click_move=false
+		w.view3d.enabled=false
+		c.check(w.terrain_blocked(dest),"Classic stair drawing stays solid "+spec[0])
+		w.view3d.enabled=true
+	w.current="MAP_PEWTER_CITY_MUSEUM_1F"
+	w.events.refresh()
+	a.position_world=Vector2(10.5,6.5)*w.TILE
+	for step in [[KEY_D,11.5],[KEY_S,11.5],[KEY_D,12.5]]:
+		var code=step[0]
+		var event=InputEventKey.new()
+		event.keycode=code; event.physical_keycode=code; event.pressed=true
+		Input.parse_input_event(event)
+		await process_frame
+		for frame in 4: w.tick(.05)
+		var released=event.duplicate()
+		released.pressed=false
+		Input.parse_input_event(released)
+		await process_frame
+		var target=Vector2(step[1],6.5)*w.TILE
+		c.check(a.position_world==target,"Museum keyboard step "+str(code))
+	w.current=previous; w.events.refresh()
+	w.view3d.enabled=rendering
+	print("STAIR MARGINS: ",checked)
+
 func snapshot(a, id, pos, name):
 	var w=a.world
 	w.scenes.reset(); a.clear_ui(); a.dialog=""; a.visible=true
@@ -86,8 +148,11 @@ func run():
 	w.enabled=true
 	var render=DisplayServer.get_name()!="headless"
 	w.view3d.enabled=render
+	# Exercise modern movement in CI without building a dummy GPU viewport.
+	w.view3d.set_process(render)
 	var catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/kanto/world-3d.json"))
 	audit(c,w,catalog)
+	await check_landings(c,w,catalog)
 	DirAccess.make_dir_recursive_absolute("res://captures")
 	var count=0
 	for building in ["PALLET_TOWN_PLAYERS_HOUSE","VIRIDIAN_CITY_POKEMON_CENTER","PEWTER_CITY_MUSEUM"]:
@@ -120,6 +185,8 @@ func run():
 		await RenderingServer.frame_post_draw
 		w.view3d.viewport.get_texture().get_image().save_png("res://captures/stair-cerulean.png")
 		await snapshot(a,"MAP_PALLET_TOWN_PLAYERS_HOUSE_2F",Vector2(7.5,4.5),"home")
+		await snapshot(a,"MAP_PEWTER_CITY_MUSEUM_1F",Vector2(11.5,6.5),"museum-1f")
+		await snapshot(a,"MAP_PEWTER_CITY_MUSEUM_2F",Vector2(8.5,6.5),"museum-2f")
 		await snapshot(a,"MAP_VIRIDIAN_CITY_POKEMON_CENTER_2F",Vector2(3.5,6.5),"center")
 		await snapshot(a,"MAP_SILPH_CO_2F",Vector2(29.5,4.5),"silph")
 		await snapshot(a,"MAP_CELADON_CITY_CONDOMINIUMS_2F",Vector2(12.5,5.5),"celadon")

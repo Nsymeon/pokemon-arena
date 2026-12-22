@@ -245,10 +245,6 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			kit.stamp("box",sill+Vector3.UP*.055,Vector3(3,.11,.93),"635574")
 			kit.stamp("softbox",sill+Vector3.UP*.13,Vector3(3,.055,.94),"9688a0")
 			kit.stamp("box",sill+Vector3(0,.15,-.4),Vector3(2.94,.035,.045),"d9ab71")
-		if "PEWTER_CITY_MUSEUM" in loaded and not down:
-			var apron=Vector3(flight[0]+flight[2]*2.,0,flight[1]+1.)
-			kit.stamp("box",apron+Vector3.UP*.032,Vector3(3,.064,.95),"697576")
-			kit.stamp("softbox",apron+Vector3.UP*.08,Vector3(3,.04,.95),"beb69e")
 	for i in ladders:
 		var cell=Vector2i(i%width,int(i/width))
 		if not routes.has(cell): continue

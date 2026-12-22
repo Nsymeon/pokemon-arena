@@ -88,6 +88,8 @@ func terrain_blocked(p: Vector2) -> bool:
 		if int(door.x)==x and int(door.y)==y and not center_door(door): return true
 	var override=events.collision(p)
 	if override>=0: return override!=0
+	if view3d.enabled and view3d.Stairs.OPEN_MARGINS.has(current) and Vector2i(x,y) in view3d.Stairs.OPEN_MARGINS[current]:
+		return false
 	return (int(room().cells[y*int(room().width)+x])&0xC00)!=0
 
 func walkable(p: Vector2, avoid_actors: bool=false) -> Vector2:
