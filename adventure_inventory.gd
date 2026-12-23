@@ -94,39 +94,66 @@ func award_brock():
 
 func page(title, back=Callable()):
 	a.panel(title,back)
-	var scroll = ScrollContainer.new()
-	scroll.position = Vector2(180,230)
-	scroll.size = Vector2(910,500)
-	a.ui.add_child(scroll)
-	var list = VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	return list
+	return a.skin.scroll(a.ui,Rect2(170,228,940,504))
 
 func row(list, title, callback: Callable, disabled = false):
-	var b = Button.new()
-	b.text = title
-	b.custom_minimum_size = Vector2(875,48)
-	b.disabled = disabled
-	b.add_theme_color_override("font_disabled_color",Color("b9c9d1"))
-	b.pressed.connect(callback)
-	list.add_child(b)
+	return a.skin.row(list,title,callback,disabled)
 
-func bag():
+func item_pocket(id):
+	if id=="balls" or id in a.extras.CAPTURE_BALLS: return "Poké Balls"
+	var item=ITEMS.get(id,{})
+	if item.has("heal") or item.has("cure") or id in ["revive","maxrevive","fullrestore","ether","maxether","elixir","maxelixir","sacredash"]: return "Medicine"
+	return "Other items"
+
+func item_row(list,id,label,amount,callback,disabled=false):
+	var b=row(list,"",callback,disabled)
+	b.tooltip_text=label
+	b.custom_minimum_size.y=74
+	var s=a.skin
+	var icon="bag"
+	var category=item_pocket(id)
+	if category=="Poké Balls": icon="ball"
+	elif book.tms.has(id): icon="disc"
+	elif id in a.extras.STONES or id.ends_with("berry"): icon="badge"
+	elif category=="Medicine": icon="med"
+	s.panel(b,Rect2(11,10,54,54),"d9eefa",14)
+	s.graphic(b,icon,Rect2(16,15,44,44),{"greatball":"5492df","masterball":"a361cf","ultraball":"efbe53"}.get(id,"f96368"))
+	var parts=label.split(" / ",true,1)
+	var has_detail=parts.size()>1
+	s.text(b,parts[0],Rect2(81,6,390,36 if has_detail else 60),20,s.INK,true)
+	if has_detail: s.text(b,parts[1],Rect2(81,37,405,30),15,s.MUTED)
+	s.text(b,amount,Rect2(490,9,104,56),19,s.MUTED if disabled else s.TEAL,true,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func bag(pocket="All items"):
 	if a.in_battle and a.encounter.get("kind","")=="post_tower":
 		a.c.notice="BATTLE TOWER / BAG ITEMS DISABLED"; a.c.notice_time=2; return
 	migrate()
-	var list = page("BAG / $%d / Poke Balls x%d" % [a.data.money,a.data.balls],Callable() if a.in_battle else a.menu)
-	row(list,"THROW POKE BALL / wild battles",func(): a.clear_ui(); a.throw_ball(),not a.in_battle or a.encounter.get("kind","")!="wild" or a.data.balls<=0 or (a.c.horde.active(a.c) and a.c.horde.living(a.c).size()>1))
-	if a.in_battle and a.encounter.get("kind","")=="wild": row(list,"RUN / FLEE FROM WILD POKEMON",a.flee,not a.can_flee())
+	var s=a.skin
+	a.panel("BAG / $%d / Poke Balls x%d"%[a.data.money,a.data.balls],Callable() if a.in_battle else a.menu,"Bag","bag","$%d     •     %d Poké Balls"%[a.data.money,a.data.balls])
+	var list=s.scroll(a.ui,Rect2(473,228,637,504))
+	s.text(a.ui,"POCKETS",Rect2(177,226,240,30),16,s.MINT,true)
+	var filters=["All items","Medicine","Poké Balls","Other items"]
+	for i in filters.size():
+		var tab=filters[i]
+		s.button(a.ui,tab,Rect2(170,267+55*i,274,47),bag.bind(tab),"mint" if tab==pocket else "navy")
+	var tools=[["Key items",a.field.key_items],["Field tools",a.field.tools_menu],["TM case",tm_case]]
+	for i in tools.size():
+		var btn=s.button(a.ui,tools[i][0],Rect2(170,522+60*i,274,50),tools[i][1])
+		btn.disabled=a.in_battle
+	var wild=a.in_battle and a.encounter.get("kind","")=="wild"
+	if wild:
+		s.button(a.ui,"Run from battle",Rect2(170,761,274,49),a.flee,"danger").disabled=not a.can_flee()
+	if pocket in ["All items","Poké Balls"]:
+		item_row(list,"balls","Poké Ball / Throw during a wild battle","× %d"%a.data.balls,func(): a.clear_ui(); a.throw_ball(),not wild or a.data.balls<=0 or (a.c.horde.active(a.c) and a.c.horde.living(a.c).size()>1))
 	for id in ITEMS:
-		var count = int(a.data.bag.get(id,0))
-		if count>0 or not a.extras.catalog.has(id): row(list,ITEMS[id].name+"  x"+str(count),targets.bind(id),count<=0)
-	row(list,"KEY ITEMS / tools, badges, teach Fly and Surf",a.field.key_items,a.in_battle)
-	row(list,"FIELD TOOLS / bicycle, Fly, Flash, Dig, Teleport",a.field.tools_menu,a.in_battle)
-	row(list,"TM CASE",tm_case, a.in_battle)
-	row(list,a.Story.keys(a),func():pass,true)
-	for key in a.Finale.keys(a): row(list,"KEY ITEM / "+key,func():pass,true)
+		var count=int(a.data.bag.get(id,0))
+		if count<=0: continue
+		if pocket=="All items" or pocket==item_pocket(id): item_row(list,id,ITEMS[id].name,"× %d"%count,targets.bind(id))
+	if pocket in ["All items","Other items"]:
+		var keys=a.Story.keys(a)
+		if keys.strip_edges()!="KEY ITEMS:": row(list,keys,func():pass,true)
+		for key in a.Finale.keys(a): row(list,"KEY ITEM / "+key,func():pass,true)
+	if list.get_child_count()==0: row(list,"This pocket is empty.",func():pass,true)
 
 func targets(id):
 	if a.extras.catalog.has(id): a.extras.targets(id); return
@@ -192,14 +219,26 @@ func shop(script=""):
 		for key in a.economy.book.shops:
 			if str(key).begins_with(a.world.room().name+"_EventScript_"): shop_script=key; break
 	if shop_script!="custom": source_shop=shop_script
-	var list = page(("SPECIAL SUPPLIES" if shop_script=="custom" else "POKE MART")+" / $%d" % a.data.money,shop.bind(source_shop) if shop_script=="custom" else Callable())
+	var custom=shop_script=="custom"
+	var s=a.skin
+	var title="SPECIAL SUPPLIES" if custom else "POKE MART"
+	a.panel(title+" / $%d"%a.data.money,shop.bind(source_shop) if custom else Callable(),"Special supplies" if custom else "Poké Mart","mart","Wallet     $%d"%a.data.money)
+	var list=s.scroll(a.ui,Rect2(473,228,637,504))
+	s.panel(a.ui,Rect2(170,228,274,503),"1d4b68",20)
+	s.panel(a.ui,Rect2(188,247,238,167),"d1f6f1",16)
+	s.graphic(a.ui,"mart",Rect2(240,263,134,134))
+	s.text(a.ui,"Shop counter",Rect2(186,427,242,42),23,"ffffff",true,HORIZONTAL_ALIGNMENT_CENTER)
+	s.text(a.ui,"Select an item to buy one.",Rect2(178,471,258,37),16,"d9faff",false,HORIZONTAL_ALIGNMENT_CENTER)
+	s.button(a.ui,"Sell items",Rect2(188,546,238,61),sell_menu,"mint",19)
+	s.button(a.ui,"Regular stock" if custom else "Special supplies",Rect2(188,624,238,61),shop.bind(source_shop if custom else "custom"),"navy",18)
 	for id in stock(shop_script):
 		var cost=unit_price(id)
 		if cost<=0: continue
-		var name="Poke Ball" if id=="balls" else str(ITEMS[id].name) if ITEMS.has(id) else str(book.tms[id].name) if book.tms.has(id) else ""
-		if name!="": row(list,name+" / $"+str(cost),buy.bind(id,cost),a.data.money<cost)
-	row(list,"SELL ITEMS",sell_menu)
-	if shop_script!="custom": row(list,"SPECIAL SUPPLIES / custom arena items",shop.bind("custom"))
+		var name="Poké Ball" if id=="balls" else str(ITEMS[id].name) if ITEMS.has(id) else str(book.tms[id].name) if book.tms.has(id) else ""
+		if name=="": continue
+		var count=int(a.data.balls if id=="balls" else (a.data.tms if book.tms.has(id) else a.data.bag).get(id,0))
+		item_row(list,id,name,"$%d"%cost,buy.bind(id,cost),a.data.money<cost or count>=999)
+		list.get_child(-1).tooltip_text+="\nIn bag  × %d"%count
 
 func pc_items():
 	if not a.data.has("pc_items"): a.data.pc_items={}
@@ -224,12 +263,21 @@ func unit_price(id) -> int:
 	return 200 if id=="balls" else int(ITEMS[id].price) if ITEMS.has(id) else a.economy.price(id,SHOP_TMS.get(id,0))
 
 func sell_menu():
-	var list=page("SELL / $"+str(a.data.money),shop.bind(shop_script))
+	var s=a.skin
+	a.panel("SELL / $"+str(a.data.money),shop.bind(shop_script),"Sell items","mart","Wallet     $%d"%a.data.money)
+	var list=s.scroll(a.ui,Rect2(473,228,637,504))
+	s.panel(a.ui,Rect2(170,228,274,503),"1d4b68",20)
+	s.panel(a.ui,Rect2(188,247,238,167),"d1f6f1",16)
+	s.graphic(a.ui,"bag",Rect2(240,263,134,134))
+	s.text(a.ui,"Your bag",Rect2(186,427,242,42),23,"ffffff",true,HORIZONTAL_ALIGNMENT_CENTER)
+	s.text(a.ui,"Select an item to sell one for the listed price.",Rect2(196,476,221,90),17,"d9faff",false,HORIZONTAL_ALIGNMENT_CENTER,true)
+	s.button(a.ui,"Back to shop",Rect2(188,624,238,61),shop.bind(shop_script),"mint",18)
 	for id in a.data.bag:
 		var amount=int(a.data.bag[id]); var cost=a.economy.price(id,int(ITEMS.get(id,{}).get("price",0)))/2
-		if amount>0 and cost>0: row(list,str(ITEMS[id].name)+" x"+str(amount)+" / SELL ONE $"+str(cost),sell.bind(id),a.data.money>=999999)
+		if amount>0 and cost>0: item_row(list,id,str(ITEMS[id].name).get_slice(" / ",0)+" / In bag  × %d"%amount,"+$%d"%cost,sell.bind(id),a.data.money>=999999)
 	for tm in a.data.tms:
-		if int(a.data.tms[tm])>0: row(list,str(book.tms[tm].name)+" / SELL ONE $"+str(unit_price(tm)/2),sell.bind(tm),a.data.money>=999999)
+		if int(a.data.tms[tm])>0: item_row(list,tm,str(book.tms[tm].name)+" / In bag  × %d"%a.data.tms[tm],"+$%d"%(unit_price(tm)/2),sell.bind(tm),a.data.money>=999999)
+	if list.get_child_count()==0: row(list,"You have no items to sell.",func():pass,true)
 
 func sell(id):
 	if a.in_battle: return
@@ -274,13 +322,13 @@ func move_party():
 	var list = page("MOVESETS / choose a Pokemon",a.party_menu)
 	for i in range(a.data.party.size()):
 		var mon = a.data.party[i]
-		row(list,a.mon_name(mon.id)+" Lv."+str(mon.level)+" / "+str(mon.pending.size())+" waiting",moves_menu.bind(i))
+		a.collection.partner_row(list,mon,moves_menu.bind(i),"%d waiting"%mon.pending.size())
 
 func moves_menu(slot,back=Callable()):
 	if a.data.party[slot].get("is_egg",false): a.breeding.egg_summary("party",slot); return
 	var parent=back if back.is_valid() else move_party
 	var mon = a.data.party[slot]
-	var list = page(a.mon_name(mon.id)+" / MOVES / level "+str(mon.level),parent)
+	var list=a.collection.profile(mon,a.mon_name(mon.id)+" / MOVES / level "+str(mon.level),parent,"Moves")
 	row(list,a.c.ivs.summary(mon),func():pass,true)
 	row(list,a.c.ivs.ev_summary(mon),func():pass,true)
 	for move in ["fly","surf"]:

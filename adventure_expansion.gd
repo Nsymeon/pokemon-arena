@@ -108,16 +108,22 @@ func buy(id):
 	state().bp-=PRIZES[id]; a.data.bag[id]=int(a.data.bag.get(id,0))+1; a.save(); shop()
 
 func journal():
-	var list=a.inventory.page("QUEST JOURNAL / "+str(a.Finale.badges(a))+" OF 8 BADGES",a.menu)
-	a.inventory.row(list,"MAIN OBJECTIVE: "+a.objective(),func():pass,true)
+	var badges=a.Finale.badges(a)
+	var s=a.skin
+	a.panel("QUEST JOURNAL / "+str(badges)+" OF 8 BADGES",a.menu,"Quest journal","journal","%d of 8 badges"%badges)
+	s.panel(a.ui,Rect2(170,228,306,505),"1c4b69",19)
+	s.text(a.ui,"NEXT OBJECTIVE",Rect2(193,247,261,40),16,s.MINT,true)
+	s.text(a.ui,a.objective(),Rect2(193,301,261,152),19,"ffffff",false,HORIZONTAL_ALIGNMENT_LEFT,true).vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	for i in 8: s.graphic(a.ui,"badge",Rect2(189+i*34,463,30,30),"ffbf48" if i<badges else "326888")
+	s.button(a.ui,"Kanto map",Rect2(191,515,264,54),a.world.guide,"mint")
+	s.button(a.ui,"Follow main objective",Rect2(191,582,264,54),untrack)
+	s.button(a.ui,"Sevii quests",Rect2(191,649,264,54),a.sevii.journal)
+	var list=s.scroll(a.ui,Rect2(497,228,613,505))
 	for row in early_goals(): a.inventory.row(list,row,func():pass,true)
-	a.inventory.row(list,"FOLLOW MAIN OBJECTIVE",untrack)
-	a.inventory.row(list,"KANTO MAP / connections and current target",a.world.guide)
 	for id in a.Finale.TASKS:
 		var task=a.Finale.TASKS[id]; var done=a.Finale.has(a,task.get("flag",id)); var missing=a.Finale.missing(a,task.need)
 		a.inventory.row(list,("DONE / " if done else "LOCKED / " if missing!="" else "AVAILABLE / ")+task.name,detail.bind(id))
 	a.inventory.row(list,"KEY ITEMS / acquisition journal",a.field.journal)
-	a.inventory.row(list,"SEVII QUESTS",a.sevii.journal)
 func early_goals() -> Array:
 	return [("DONE" if a.data.starter!=0 else "NEXT")+" / Oak - Pallet Town laboratory / choose a starter",("DONE" if a.data.rival else "NEXT")+" / Blue - Pallet Town north exit",("DONE" if a.data.badge else "NEXT")+" / Brock - Pewter Gym / travel through Viridian Forest",("DONE" if a.data.get("rocket",false) else "NEXT")+" / Rocket - Mt. Moon / Boulder Badge required",("DONE" if a.data.get("cascade",false) else "NEXT")+" / Misty - Cerulean Gym",("DONE" if a.Story.state(a).get("thunder",false) else "NEXT")+" / Bill -> S.S. Anne Captain -> Lt. Surge / ticket, Cut tool and Cascade Badge"]
 func track(id):

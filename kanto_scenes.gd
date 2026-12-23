@@ -122,13 +122,14 @@ func starter_id(object: Dictionary) -> int:
 func inspect_starter(id: int):
 	if a.data.starter!=0: a.show_dialogue("OAK: That Pokemon will stay here with me."); return
 	w.events.finish("starter:inspected:"+str(id))
-	a.panel("OAK'S LAB / "+a.mon_name(id).to_upper())
+	a.panel("OAK'S LAB / "+a.mon_name(id).to_upper(),Callable(),a.mon_name(id),"ball","Oak's lab")
+	a.skin.panel(a.ui,Rect2(490,238,300,300),"def6f6",150)
 	var picture=TextureRect.new(); picture.texture=a.collection.full_picture({"id":id}); picture.position=Vector2(510,260); picture.size=Vector2(260,260)
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; a.ui.add_child(picture)
 	var descriptions={1:"A seed is planted on its back at birth. The plant sprouts and grows with this Pokemon.",4:"Obviously prefers hot places. When it rains, steam is said to spout from the tip of its tail.",7:"After birth, its back swells and hardens into a shell. Powerfully sprays foam from its mouth."}
 	a.ui_label(descriptions[id],Vector2(200,560),18)
-	a.ui_button("CHOOSE "+a.mon_name(id).to_upper(),Vector2(370,650),Vector2(540,55),a.choose_starter.bind(id))
-	a.ui_button("LOOK AT THE OTHER POKE BALLS",Vector2(370,725),Vector2(540,48),a.clear_ui)
+	a.skin.button(a.ui,"Choose "+a.mon_name(id),Rect2(370,624,540,53),a.choose_starter.bind(id),"mint",19)
+	a.skin.button(a.ui,"Look at the other Poké Balls",Rect2(370,688,540,48),a.clear_ui,"navy")
 
 func pokedex_delivery():
 	if w.events.done("parcel_delivered"): return

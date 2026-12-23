@@ -44,47 +44,61 @@ func show_creator(context):
 	draft = config().duplicate(true)
 	a.world.scenes.reset()
 	a.dialog = ""
-	a.panel("CREATE YOUR TRAINER")
-	# This screen must be completed or explicitly left; ordinary modal close would bypass it.
+	var s=a.skin
+	a.panel("CREATE YOUR TRAINER",Callable(),"Create your trainer","bag","Kanto   /   New adventure")
+	# The creator must be completed or explicitly left.
 	for child in a.ui.get_children():
 		if child is Button: child.queue_free()
-	a.ui_label("Choose your look. It follows you across Kanto and into every battle.",Vector2(180,220),20)
-	name_input=LineEdit.new(); name_input.position=Vector2(650,240); name_input.size=Vector2(360,38)
-	name_input.max_length=12; name_input.placeholder_text="Your name"; name_input.text=str(a.data.get("player_name",""))
+	s.panel(a.ui,Rect2(170,230,426,464),"194968",18)
+	s.text(a.ui,"TRAINER NAME",Rect2(193,246,380,29),16,s.MINT,true)
+	name_input=LineEdit.new()
+	name_input.position=Vector2(193,285)
+	name_input.size=Vector2(380,49)
+	name_input.max_length=12
+	name_input.placeholder_text="Your name"
+	name_input.text=str(a.data.get("player_name",""))
+	s.input(name_input)
 	a.ui.add_child(name_input)
-	a.ui_button("BOY",Vector2(180,275),Vector2(180,48),set_gender.bind("boy"))
-	a.ui_button("GIRL",Vector2(380,275),Vector2(180,48),set_gender.bind("girl"))
+	a.ui_button("BOY",Vector2(193,351),Vector2(180,48),set_gender.bind("boy"))
+	a.ui_button("GIRL",Vector2(393,351),Vector2(180,48),set_gender.bind("girl"))
 	for i in PARTS.size():
-		var part = PARTS[i]
-		a.ui_label(part.capitalize(),Vector2(180,358+i*70),22)
-		var picker = ColorPickerButton.new()
-		picker.position = Vector2(365,350+i*70)
-		picker.size = Vector2(195,48)
+		var part=PARTS[i]
+		var y=423+i*63
+		s.text(a.ui,part.capitalize(),Rect2(194,y,152,45),20,"ffffff",true)
+		var picker=ColorPickerButton.new()
+		picker.position=Vector2(369,y)
+		picker.size=Vector2(203,45)
+		picker.add_theme_stylebox_override("normal",s.style("ecfaff",9))
+		picker.add_theme_stylebox_override("hover",s.style(s.SUN,9))
 		picker.set_meta("part",part)
 		picker.edit_alpha = false
 		picker.color = Color.html(draft[part])
 		picker.color_changed.connect(change_color.bind(part))
 		a.ui.add_child(picker)
-	a.ui_label("MAP / FRONT, BACK, SIDE",Vector2(650,282),18)
+	var backdrop=s.panel(a.ui,Rect2(621,230,483,464),"dff9f4",18)
+	backdrop.clip_contents=true
+	s.graphic(backdrop,"valley",Rect2(0,0,483,359))
+	s.panel(backdrop,Rect2(0,327,483,137),"dff9f4",0)
+	s.text(backdrop,"FIELD PREVIEW",Rect2(20,333,155,98),15,s.INK,true)
 	previews.clear()
 	for i in range(3):
 		var view = TextureRect.new()
-		view.position = Vector2(685+i*105,315)
-		view.size = Vector2(80,160)
+		view.position=Vector2(794+i*101,560)
+		view.size=Vector2(66,131)
 		view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		a.ui.add_child(view)
 		previews.append(view)
 	var portrait = TextureRect.new()
-	portrait.position = Vector2(730,480)
-	portrait.size = Vector2(240,240)
+	portrait.position=Vector2(729,255)
+	portrait.size=Vector2(268,268)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	a.ui.add_child(portrait)
 	previews.append(portrait)
-	a.ui_button("BACK TO MENU",Vector2(180,755),Vector2(220,45),a.leave)
-	a.ui_button("SAVE & START ADVENTURE",Vector2(650,755),Vector2(440,45),confirm)
+	s.button(a.ui,"Back to menu",Rect2(180,761,229,49),a.leave,"navy",18)
+	s.button(a.ui,"Save & start adventure",Rect2(668,761,437,49),confirm,"gold",19)
 	refresh()
 
 func set_gender(gender):

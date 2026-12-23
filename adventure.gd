@@ -70,6 +70,7 @@ var capture_success = false
 var wild_cycle = 0
 var loaded = false
 var font: Font
+var skin=preload("res://adventure_ui.gd").new()
 
 func install(context):
 	c = context
@@ -771,33 +772,24 @@ func clear_ui():
 	for child in ui.get_children(): child.queue_free()
 	modal = ""
 
-func panel(title: String, back=Callable()):
+func panel(title: String, back=Callable(), heading="", icon="journal", detail=""):
 	c.click_move = false
 	clear_ui()
 	modal = title
 	ui_back=back
-	var bg = ColorRect.new()
-	bg.color = Color(0.025,0.055,0.08,0.97)
-	bg.position = Vector2(140,135)
-	bg.size = Vector2(1000,690)
-	ui.add_child(bg)
-	ui_label(title,Vector2(180,165),28)
-	ui_button("BACK / Esc" if back.is_valid() else "CLOSE / Esc",Vector2(900,755),Vector2(190,45),next_evolution if title.begins_with("EVOLUTION") else back_ui)
+	skin.sheet(self,heading if heading!="" else title,icon,detail)
+	skin.button(ui,"BACK / Esc" if back.is_valid() else "CLOSE / Esc",Rect2(900,761,204,49),next_evolution if title.begins_with("EVOLUTION") else back_ui,"gold")
 
 func ui_label(value, at, size = 19):
-	var label = Label.new()
-	label.text = value
-	label.position = at
-	label.add_theme_font_size_override("font_size",size)
-	ui.add_child(label)
+	var label=skin.text(ui,value,Rect2(at,Vector2(1120-at.x,0)),size,"f3fcff",false,HORIZONTAL_ALIGNMENT_LEFT,true)
+	label.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	label.clip_text=false
+	label.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	return label
 
 func ui_button(value, at, extent, action):
-	var button = Button.new()
-	button.text = value
-	button.position = at
-	button.size = extent
-	button.pressed.connect(action)
-	ui.add_child(button)
+	var mode="danger" if value.begins_with("RESET") or value.begins_with("DELETE") else "light"
+	return skin.button(ui,value,Rect2(at,extent),action,mode)
 
 func starter_menu():
 	panel("OAK'S LAB / CHOOSE YOUR PARTNER")
@@ -814,17 +806,23 @@ func starter_menu():
 		ui_button(mon_name(id)+" / Lv.5",Vector2(190+i*300,550),Vector2(270,60),choose_starter.bind(id))
 
 func party_menu():
-	panel("YOUR TEAM / choose a lead Pokemon",menu)
-	for i in range(data.party.size()):
-		var mon = data.party[i]
+	panel("YOUR TEAM / choose a lead Pokemon",menu,"Your team","ball","Choose a lead Pokémon")
+	for i in data.party.size():
+		var mon=data.party[i]
+		var b=skin.button(ui,"",Rect2(170,226+i*85,680,76),set_lead.bind(i),"mint" if i==0 else "light")
+		skin.picture(b,c.portrait(mon),Rect2(12,5,66,66))
 		if mon.get("is_egg",false):
-			ui_button("EGG\nWalk together to help it hatch",Vector2(180,230+i*66),Vector2(680,54),breeding.egg_summary.bind("party",i)); continue
-		ui_button("%s\nLv.%d  / HP %d%% / XP %d%s" % [mon_name(mon.id)+(" *" if mon.get("shiny",false) else "")+" / "+c.abilities.legal(mon.id)[int(mon.get("ability_slot",0))%c.abilities.legal(mon.id).size()],mon.level,roundi(mon.hp*100),mon.xp," / LEAD" if i==0 else ""],Vector2(180,230+i*66),Vector2(680,54),set_lead.bind(i))
-	ui_button("SUMMARY / IVs / EVs",Vector2(890,470),Vector2(210,55),collection.members)
-	ui_button("POKEDEX",Vector2(890,550),Vector2(210,55),collection.dex)
-	ui_button("MOVESETS",Vector2(890,310),Vector2(210,55),inventory.move_party)
-	ui_button("BAG / "+c.controls.text("bag"),Vector2(890,390),Vector2(210,55),inventory.bag)
-	ui_button("STORAGE (%d)" % data.storage.size(),Vector2(890,230),Vector2(210,55),storage_menu)
+			skin.text(b,"Egg    •    Walk together to help it hatch",Rect2(91,0,550,76),19,skin.INK,true)
+			continue
+		var legal=c.abilities.legal(mon.id)
+		var hp=roundi(mon.hp*100)
+		skin.text(b,collection.title(mon),Rect2(90,5,335,33),21,skin.INK,true)
+		skin.text(b,"Lv. %d    •    %s    •    %d XP" % [mon.level,legal[int(mon.get("ability_slot",0))%legal.size()],mon.xp],Rect2(90,38,355,29),16,skin.MUTED)
+		skin.text(b,("LEAD      " if i==0 else "")+"HP  %d%%"%hp,Rect2(450,9,204,32),16,skin.INK,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		skin.gauge(b,Rect2(468,47,186,10),mon.hp,"12aa83" if hp>50 else ("ee9c36" if hp>20 else "f46061"))
+	if data.party.is_empty(): ui_label("Your team will appear here after you choose a partner.",Vector2(185,270))
+	var entries=[["Storage  ·  %d"%data.storage.size(),storage_menu],["Movesets",inventory.move_party],["Bag  /  "+c.controls.text("bag"),inventory.bag],["Summary  /  IVs & EVs",collection.members],["Pokédex",collection.dex]]
+	for i in entries.size(): skin.button(ui,entries[i][0],Rect2(874,226+i*68,232,57),entries[i][1],"navy")
 
 func set_lead(slot):
 	if data.party[slot].get("is_egg",false): breeding.egg_summary("party",slot); return
@@ -853,16 +851,18 @@ func withdraw(slot):
 	party_menu()
 
 func management_menu():
-	panel("ADVENTURE / KANTO / SLOT "+str(c.save_slots.selected+1),menu)
-	ui_label(objective(),Vector2(180,240))
-	ui_label("Progress saves automatically on the map and after encounters.",Vector2(180,290))
-	ui_button("QUEST JOURNAL / MAP",Vector2(650,375),Vector2(400,65),expansion.journal)
-	ui_button("CHAMPION CHALLENGES",Vector2(650,465),Vector2(400,65),expansion.hub)
-	ui_button("YOUR TEAM",Vector2(180,375),Vector2(400,65),party_menu)
-	ui_button("SAVE AND CONTINUE",Vector2(180,465),Vector2(400,65),func(): save(); clear_ui())
-	ui_button("SAVE AND RETURN TO MODES",Vector2(180,555),Vector2(600,65),leave)
-	ui_button("RESET THIS SAVE SLOT",Vector2(180,650),Vector2(400,55),confirm_reset)
-	ui_button("MANAGE / DELETE SAVE SLOTS",Vector2(650,650),Vector2(480,55),func():leave(); c.save_slots.show())
+	var slot=c.save_slots.selected+1
+	panel("ADVENTURE / KANTO / SLOT "+str(slot),menu,"Save management","save","Kanto    /    Slot %02d"%slot)
+	skin.panel(ui,Rect2(170,233,934,123),"1d516e",20)
+	skin.text(ui,objective(),Rect2(196,241,889,68),20,"ffffff",true,HORIZONTAL_ALIGNMENT_LEFT,true)
+	skin.text(ui,"Your progress saves automatically as you explore and after encounters.",Rect2(196,308,889,31),17,skin.MINT)
+	skin.button(ui,"Your team",Rect2(170,380,453,66),party_menu)
+	skin.button(ui,"Quest journal & map",Rect2(651,380,453,66),expansion.journal)
+	skin.button(ui,"Save and continue",Rect2(170,463,453,66),func(): save(); clear_ui(),"mint")
+	skin.button(ui,"Champion challenges",Rect2(651,463,453,66),expansion.hub)
+	skin.button(ui,"Save and return to modes",Rect2(170,546,934,66),leave,"navy")
+	skin.button(ui,"Reset this save slot",Rect2(170,655,453,60),confirm_reset,"danger")
+	skin.button(ui,"MANAGE / DELETE SAVE SLOTS",Rect2(651,655,453,60),func():leave(); c.save_slots.show(),"danger")
 
 func words(value: String, at: Vector2, size = 20, color = Color("eef4de")):
 	draw_string(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -1323,12 +1323,12 @@ func chapter_tests():
 
 func confirm_reset():
 	if not exploring or in_battle: return
-	panel("RESET ADVENTURE?")
+	panel("RESET ADVENTURE?",management_menu,"Reset adventure?","save","Slot %02d"%(c.save_slots.selected+1))
 	ui_label("Start again in Pallet Town and choose a new starter.",Vector2(180,255),23)
 	ui_label("This resets your Pokemon, storage, levels, moves, money,\nitems, TMs, adventure badges and story progress.",Vector2(180,325),21)
 	ui_label("Gym Leaders progress and Free Battles are not affected.",Vector2(180,435),21)
-	ui_button("CANCEL / KEEP MY ADVENTURE",Vector2(180,540),Vector2(680,65),menu)
-	ui_button("YES / START A NEW ADVENTURE",Vector2(180,635),Vector2(680,65),reset_adventure)
+	skin.button(ui,"CANCEL / KEEP MY ADVENTURE",Rect2(180,540,920,65),management_menu,"mint")
+	skin.button(ui,"YES / START A NEW ADVENTURE",Rect2(180,635,920,65),reset_adventure,"danger")
 
 func reset_adventure() -> bool:
 	if not exploring or in_battle or modal!="RESET ADVENTURE?": return false
@@ -1432,20 +1432,61 @@ func _exit_tree():
 
 func menu():
 	clear_ui(); c.click_move=false; modal="ADVENTURE MENU"
-	var panel_bg=Panel.new(); panel_bg.position=Vector2(900,110); panel_bg.size=Vector2(340,640)
-	var style=StyleBoxFlat.new(); style.bg_color=Color("f0edda"); style.border_color=Color("354e58"); style.set_border_width_all(4); style.set_corner_radius_all(16)
-	panel_bg.add_theme_stylebox_override("panel",style); ui.add_child(panel_bg)
-	ui_label("ADVENTURE",Vector2(950,130),25)
-	ui.get_child(ui.get_child_count()-1).add_theme_color_override("font_color",Color("354e58"))
-	var entries=[["POKEDEX",collection.dex],["POKEMON",party_menu],["BAG",inventory.bag],["TRAINER / JOURNAL",expansion.journal],["SAVE",func():save();clear_ui()],["OPTIONS",adventure_options],["SAVE SLOTS / RESET",management_menu],["SAVE & MAIN MENU",leave]]
-	for i in entries.size(): ui_button(entries[i][0],Vector2(925,180+i*67),Vector2(290,52),entries[i][1])
+	skin.panel(ui,Rect2(0,0,1280,960),"071e37ab",0)
+	skin.panel(ui,Rect2(110,155,1060,650),"103550",32,"65cfc8",14)
+	skin.text(ui,"Adventure",Rect2(154,174,580,68),38,"ffffff",true)
+	skin.text(ui,"KANTO     /     SLOT  %02d" % (c.save_slots.selected+1),Rect2(799,182,323,50),17,skin.MINT,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	skin.panel(ui,Rect2(149,262,392,440),"edfbff",24)
+	var banner=skin.panel(ui,Rect2(161,275,368,150),"b4eee3",13)
+	banner.clip_contents=true
+	skin.graphic(banner,"valley",Rect2(0,0,368,205))
+	skin.trainer(banner,self,avatar.config(),Rect2(232,10,118,144))
+	skin.panel(banner,Rect2(9,53,211,87),"103550ed",14)
+	skin.text(banner,data.get("player_name","Trainer"),Rect2(22,59,190,39),23,"ffffff",true)
+	skin.text(banner,"$%d   •   %d badges" % [data.money,Finale.badges(self)],Rect2(22,96,189,34),16,skin.MINT)
+	var spot=world.room().name.replace("_"," ").capitalize() if world.enabled else MAPS[int(data.map)].capitalize()
+	skin.text(ui,spot,Rect2(176,439,338,36),21,skin.INK,true)
+	for i in 6:
+		var x=172+i*58
+		skin.panel(ui,Rect2(x,486,52,52),"d3eaf2",26)
+		if i<data.party.size(): skin.picture(ui,c.portrait(data.party[i]),Rect2(x,486,52,52))
+	skin.text(ui,"NEXT OBJECTIVE",Rect2(176,555,330,28),15,skin.TEAL,true)
+	skin.text(ui,objective(),Rect2(176,588,337,98),18,skin.INK,false,HORIZONTAL_ALIGNMENT_LEFT,true).vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	var entries=[["Pokédex","book",collection.dex],["Pokémon","ball",party_menu],["Bag","bag",inventory.bag],["Journal","journal",expansion.journal],["Save","save",func():save();clear_ui()],["Options","gear",adventure_options]]
+	for i in entries.size():
+		var entry=entries[i]
+		var b=skin.button(ui,"",Rect2(565+(i%2)*292,262+int(i/2)*126,274,111),entry[2])
+		skin.graphic(b,entry[1],Rect2(24,22,66,66))
+		skin.text(b,entry[0],Rect2(105,0,160,111),23,skin.INK,true)
+	skin.button(ui,"SAVE SLOTS / RESET",Rect2(565,643,274,59),management_menu,"navy")
+	skin.button(ui,"SAVE & MAIN MENU",Rect2(857,643,274,59),leave,"navy")
+	skin.button(ui,"Resume  /  Esc",Rect2(857,724,274,55),clear_ui,"gold",19)
 
 func adventure_options():
-	panel("ADVENTURE OPTIONS",menu)
-	ui_label(c.controls.text("sprint")+": run   "+c.controls.text("interact")+": talk / interact   "+c.controls.text("encounter")+": wild names / levels",Vector2(180,240),22)
-	ui_button("RUN: "+("TOGGLE" if c.controls.run_toggle else "HOLD"),Vector2(180,310),Vector2(380,55),func():c.controls.set_run_toggle(not c.controls.run_toggle);adventure_options())
-	ui_button("MAP: "+("MODERN 3D" if world.view3d.enabled else "CLASSIC 2D"),Vector2(600,310),Vector2(440,55),func():world.view3d.set_enabled(not world.view3d.enabled);adventure_options())
-	var options=[["MASTER",c.audio.volume,c.audio.set_volume],["POKEMON CRIES",c.audio.cry_volume,c.audio.set_cry_volume],["MUSIC",c.audio.music_volume,c.audio.set_music_volume]]
+	panel("ADVENTURE OPTIONS",menu,"Options","gear","Adventure")
+	var shortcuts=[["sprint","Run"],["interact","Talk / interact"],["encounter","Wild names & levels"]]
+	for i in shortcuts.size():
+		var x=170+i*318
+		skin.panel(ui,Rect2(x,233,298,66),"1c4b69",16)
+		skin.text(ui,c.controls.text(shortcuts[i][0]),Rect2(x+9,243,92,46),18,skin.MINT,true,HORIZONTAL_ALIGNMENT_CENTER)
+		skin.text(ui,shortcuts[i][1],Rect2(x+107,243,186,46),16)
+	skin.button(ui,"Run    /    "+("Toggle" if c.controls.run_toggle else "Hold"),Rect2(170,324,452,61),func():c.controls.set_run_toggle(not c.controls.run_toggle);adventure_options())
+	skin.button(ui,"Map    /    "+("Modern 3D" if world.view3d.enabled else "Classic 2D"),Rect2(650,324,452,61),func():world.view3d.set_enabled(not world.view3d.enabled);adventure_options())
+	var options=[["Master volume",c.audio.volume,c.audio.set_volume],["Pokémon cries",c.audio.cry_volume,c.audio.set_cry_volume],["Music",c.audio.music_volume,c.audio.set_music_volume]]
 	for i in options.size():
-		ui_label(options[i][0],Vector2(180,420+i*75),21)
-		var slider=HSlider.new(); slider.position=Vector2(470,420+i*75); slider.size=Vector2(500,32); slider.min_value=0; slider.max_value=1; slider.step=.05; slider.value=options[i][1]; slider.value_changed.connect(options[i][2]); ui.add_child(slider)
+		var y=419+i*99
+		skin.panel(ui,Rect2(170,y,932,80),"1c4b69",15)
+		skin.text(ui,options[i][0],Rect2(194,y,235,80),20,"ffffff",true)
+		var value=skin.text(ui,"%d%%"%roundi(100*options[i][1]),Rect2(970,y,106,80),20,skin.MINT,true,HORIZONTAL_ALIGNMENT_RIGHT)
+		var slider=HSlider.new()
+		slider.position=Vector2(440,y+19)
+		slider.size=Vector2(519,42)
+		slider.min_value=0; slider.max_value=1; slider.step=.05; slider.value=options[i][1]
+		for key in ["slider","grabber_area","grabber_area_highlight"]:
+			var bar=skin.style("092e4c" if key=="slider" else skin.MINT,6)
+			bar.content_margin_top=6
+			bar.content_margin_bottom=6
+			slider.add_theme_stylebox_override(key,bar)
+		slider.value_changed.connect(options[i][2])
+		slider.value_changed.connect(func(v):value.text="%d%%"%roundi(100*v))
+		ui.add_child(slider)

@@ -121,21 +121,57 @@ func members():
 	var list=a.inventory.page("POKEMON SUMMARY / choose your partner",a.party_menu)
 	for i in range(a.data.party.size()):
 		var mon=a.data.party[i]
-		a.inventory.row(list,title(mon)+" Lv."+str(mon.level),summary.bind("party",i))
+		partner_row(list,mon,summary.bind("party",i))
+
+func partner_row(list,mon,action,extra=""):
+	var b=a.inventory.row(list,"",action)
+	b.custom_minimum_size.y=74
+	a.skin.picture(b,a.c.portrait(mon),Rect2(16,6,62,62))
+	a.skin.text(b,title(mon),Rect2(97,5,414,64),21,a.skin.INK,true)
+	if mon.get("is_egg",false): return
+	a.skin.text(b,"Lv. %d"%mon.level,Rect2(510,6,116,62),19,a.skin.MUTED,true)
+	a.skin.text(b,extra if extra!="" else "HP  %d%%"%roundi(mon.hp*100),Rect2(637,6,251,62),18,a.skin.TEAL,true,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func profile(mon,caption,back,section):
+	var s=a.skin
+	a.panel(caption,back,title(mon),"ball",section+"    /    Lv. %d"%mon.level)
+	var species=a.c.roster[a.c.Dex.find_id(a.c.roster,mon.id)]
+	s.panel(a.ui,Rect2(170,228,320,505),"e7f8fb",20)
+	s.panel(a.ui,Rect2(202,249,256,256),"c2e9ee",128)
+	s.picture(a.ui,a.c.portrait(mon),Rect2(229,274,202,202))
+	s.text(a.ui,"   /   ".join(species.types).to_upper(),Rect2(181,503,298,44),19,s.TEAL,true,HORIZONTAL_ALIGNMENT_CENTER)
+	s.text(a.ui,"HP   %d%%"%roundi(mon.hp*100),Rect2(196,555,154,32),17,s.INK,true)
+	s.text(a.ui,str(mon.get("ailment","")).to_upper(),Rect2(350,555,114,32),15,"ac3345",true,HORIZONTAL_ALIGNMENT_RIGHT)
+	s.gauge(a.ui,Rect2(196,596,268,11),mon.hp,"12aa83" if mon.hp>.5 else ("ee9c36" if mon.hp>.2 else "f46061"))
+	s.text(a.ui,"EXP   %d / %d"%[mon.xp,a.xp_needed(mon)] if mon.level<100 else "MAX LEVEL",Rect2(196,633,277,32),17,s.INK,true)
+	s.gauge(a.ui,Rect2(196,674,268,11),a.xp_ratio(mon),"518be1")
+	return s.scroll(a.ui,Rect2(515,228,595,505))
 
 func summary(group,slot):
 	if slot>=0 and slot<a.data[group].size() and a.data[group][slot].get("is_egg",false): a.breeding.egg_summary(group,slot); return
 	if slot<0 or slot>=a.data[group].size(): return
 	var mon=a.data[group][slot]; assign(mon)
 	var battle=a.battle_mon(mon.id,mon.level,mon)
-	var list=a.inventory.page(title(mon)+" / Lv."+str(mon.level),members if group=="party" else pc)
-	var face=TextureRect.new(); face.texture=a.c.portrait(battle); face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; face.custom_minimum_size=Vector2(130,120); list.add_child(face)
-	a.inventory.row(list,"TYPE "+" / ".join(battle.types)+" | "+nature_text(mon),func():pass,true)
+	var list=profile(mon,title(mon)+" / Lv."+str(mon.level),members if group=="party" else pc,"Summary")
+	a.inventory.row(list,"Nature   /   "+nature_text(mon),func():pass,true)
 	if a.c.forms.count(int(mon.id))>1: a.inventory.row(list,"FORM / "+a.c.forms.label(int(mon.id),int(mon.get("form",a.c.forms.default_form(int(mon.id))))),func():pass,true)
-	a.inventory.row(list,"HP %d/%d | EXP %d/%d | %s" % [roundi(mon.hp*battle.hp),int(battle.hp),mon.xp,a.xp_needed(mon),str(mon.get("ailment","")).to_upper()],func():pass,true)
-	a.inventory.row(list,"ATK %d  DEF %d  SPA %d  SPD %d  SPE %d" % [battle.base_stats.atk,battle.base_stats.def,battle.base_stats.spa,battle.base_stats.spd,battle.base_stats.spe],func():pass,true)
-	a.inventory.row(list,a.c.ivs.summary(mon),func():pass,true)
-	a.inventory.row(list,a.c.ivs.ev_summary(mon),func():pass,true)
+	var table=GridContainer.new()
+	table.columns=7
+	list.add_child(table)
+	for line in ["Stat","IV","EV"]:
+		var values=battle.base_stats if line=="Stat" else mon.get("ivs",{}) if line=="IV" else mon.get("training",{})
+		for stat in ["","hp","atk","def","spa","spd","spe"]:
+			var value=line if stat=="" else str(int(values.get(stat,0)))
+			if line=="Stat" and stat!="":
+				value=stat.to_upper()+"\n"+("%d/%d"%[roundi(mon.hp*battle.hp),int(battle.hp)] if stat=="hp" else value)
+			var tile=Panel.new()
+			tile.custom_minimum_size=Vector2(103 if stat=="hp" else 74,65 if line=="Stat" else 39)
+			tile.add_theme_stylebox_override("panel",a.skin.style("147974" if stat=="" else "215374",9))
+			table.add_child(tile)
+			a.skin.text(tile,value,Rect2(Vector2.ZERO,tile.custom_minimum_size),16,"ffffff",true,HORIZONTAL_ALIGNMENT_CENTER)
+	var iv_total=0
+	for value in mon.get("ivs",{}).values(): iv_total+=int(value)
+	a.inventory.row(list,"IVs %d/186    •    EVs %d/510    •    252 EVs per stat"%[iv_total,a.c.ivs.ev_total(mon)],func():pass,true)
 	a.inventory.row(list,"ABILITY "+a.c.abilities.legal(mon.id)[int(mon.get("ability_slot",0))%a.c.abilities.legal(mon.id).size()]+" | HELD "+str(mon.get("held_item","none")),func():pass,true)
 	if a.c.gear.DESCRIPTIONS.has(mon.get("held_item","")): a.inventory.row(list,a.c.gear.DESCRIPTIONS[mon.held_item],func():pass,true)
 	a.inventory.row(list,"GIVE / TAKE HELD ITEM",held_menu.bind(group,slot),a.in_battle)
@@ -157,6 +193,7 @@ func rename(group,slot):
 	if a.in_battle: return
 	a.panel("NICKNAME / up to 16 characters",summary.bind(group,slot))
 	var input=LineEdit.new(); input.max_length=16; input.text=str(a.data[group][slot].get("nickname","")); input.position=Vector2(240,290); input.size=Vector2(700,55); a.ui.add_child(input); input.grab_focus()
+	a.skin.input(input)
 	a.ui_button("SAVE NAME",Vector2(240,390),Vector2(300,55),func():
 		var value=input.text.strip_edges()
 		if value=="": a.data[group][slot].erase("nickname")
@@ -177,14 +214,23 @@ func deposit(slot):
 
 func pc():
 	sync()
-	var list=a.inventory.page("PC / BOX %d: %d/30 / %d of 420 stored" % [pc_box+1,box_count(pc_box),a.data.storage.size()],a.party_menu)
+	var s=a.skin
+	var caption="PC / BOX %d: %d/30 / %d of 420 stored" % [pc_box+1,box_count(pc_box),a.data.storage.size()]
+	a.panel(caption,a.party_menu,"Pokémon storage","save","%d of 420 stored"%a.data.storage.size())
+	var list=s.scroll(a.ui,Rect2(170,228,940,504))
 	var options=HBoxContainer.new(); list.add_child(options)
+	options.add_theme_constant_override("separation",12)
 	var box=OptionButton.new()
 	for i in BOX_COUNT: box.add_item("Box %d (%d/30)" % [i+1,box_count(i)])
 	box.selected=pc_box; box.item_selected.connect(func(i):pc_box=i; pc()); options.add_child(box)
 	var input=LineEdit.new(); input.placeholder_text="Name or type..."; input.text=search; input.custom_minimum_size=Vector2(380,44); options.add_child(input)
 	var filter=CheckButton.new(); filter.text="Shiny only"; filter.button_pressed=shiny_only; options.add_child(filter)
 	var apply=Button.new(); apply.text="SEARCH"; options.add_child(apply)
+	s.input(input)
+	s.paint_button(box,"navy")
+	box.custom_minimum_size.x=190
+	s.paint_button(apply,"gold")
+	apply.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	apply.pressed.connect(func():search=input.text; shiny_only=filter.button_pressed; pc())
 	a.inventory.row(list,"YOUR PARTY / deposit or view summary",members)
 	a.inventory.row(list,"ITEM STORAGE / deposit and withdraw",a.inventory.pc_items)
@@ -195,7 +241,16 @@ func pc():
 		if int(mon.get("box",0))!=pc_box or shiny_only and not mon.get("shiny",false): continue
 		if search!="" and not (title(mon)+" "+" ".join(species.types)).to_lower().contains(search.to_lower()): continue
 		count+=1
-		var card=Button.new(); card.text=title(mon)+"\nLv."+str(mon.level)+" / "+"-".join(species.types); card.custom_minimum_size=Vector2(280,105); card.size_flags_horizontal=Control.SIZE_EXPAND_FILL; card.icon=a.c.portrait(mon); card.expand_icon=true; card.add_theme_constant_override("icon_max_width",48); card.pressed.connect(summary.bind("storage",i)); grid.add_child(card)
+		var card=Button.new()
+		s.paint_button(card)
+		card.text=title(mon)+"\nLv."+str(mon.level)+" / "+"-".join(species.types)
+		card.custom_minimum_size=Vector2(295,105)
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.icon=a.c.portrait(mon)
+		card.expand_icon=true
+		card.add_theme_constant_override("icon_max_width",58)
+		card.pressed.connect(summary.bind("storage",i))
+		grid.add_child(card)
 	if count==0: a.inventory.row(list,"No Pokemon match this box and filter.",func():pass,true)
 
 func choose_box(slot):
@@ -221,47 +276,105 @@ func release_mon(slot):
 	if held!="": a.data.bag[held]=int(a.data.bag.get(held,0))+1
 	a.data.storage.remove_at(slot); a.save(); pc()
 
-func dex():
-	sync(); var seen=0; var caught=0
+func dex(filter="All",offset=0):
+	sync()
 	var national=a.progression.national()
-	for id in a.data.pokedex:
-		if not national and int(id)>151: continue
-		var e=a.data.pokedex[id]
-		if e.seen: seen+=1
-		if e.caught: caught+=1
-	var list=a.inventory.page(("NATIONAL" if national else "KANTO")+" POKEDEX / Seen %d / Caught %d / %d" % [seen,caught,a.c.roster.size() if national else 151],a.menu)
+	var all=[]
+	var caught=0
+	var seen=0
 	for mon in a.c.roster:
 		if not national and int(mon.id)>151: continue
 		var entry=a.data.pokedex.get(str(int(mon.id)),{})
-		a.inventory.row(list,"#%03d  %s  %s" % [mon.id,mon.name if entry.get("seen",false) else "???","CAUGHT" if entry.get("caught",false) else "SEEN" if entry.get("seen",false) else ""],dex_entry.bind(int(mon.id),false),not entry.get("seen",false))
+		var known=entry.get("seen",false)
+		var owned_mon=entry.get("caught",false)
+		if known: seen+=1
+		if owned_mon: caught+=1
+		if filter=="Seen" and not known: continue
+		if filter=="Caught" and not owned_mon: continue
+		all.append(mon)
+	var total=a.c.roster.size() if national else 151
+	var s=a.skin
+	var title="National" if national else "Kanto"
+	a.panel(title.to_upper()+" POKEDEX / Seen %d / Caught %d / %d"%[seen,caught,total],a.menu,title+" Pokédex","book","%d seen    •    %d caught"%[seen,caught])
+	s.text(a.ui,"COLLECTION",Rect2(174,240,240,33),16,s.MINT,true)
+	s.text(a.ui,"%d / %d"%[caught,total],Rect2(172,276,242,65),36,"ffffff",true)
+	s.gauge(a.ui,Rect2(174,354,217,12),float(caught)/total,"36cfa8")
+	var modes=["All","Seen","Caught"]
+	for i in modes.size():
+		var tab=modes[i]
+		s.button(a.ui,tab+"   ·   "+str([total,seen,caught][i]),Rect2(170,400+i*70,228,58),dex.bind(tab),"mint" if filter==tab else "navy",18)
+	s.text(a.ui,"Select a Pokémon to read its field notes.",Rect2(175,623,211,85),17,"c2e9f4",false,HORIZONTAL_ALIGNMENT_LEFT,true)
+	var list=s.scroll(a.ui,Rect2(425,228,686,505))
+	if all.is_empty():
+		s.row(list,"No entries yet.",func():pass,true)
+		return
+	var grid=GridContainer.new()
+	grid.columns=3
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	list.add_child(grid)
+	for mon in all:
+		var id=int(mon.id)
+		var entry=a.data.pokedex.get(str(id),{})
+		var known=entry.get("seen",false)
+		var b=Button.new()
+		s.paint_button(b)
+		b.custom_minimum_size=Vector2(214,118)
+		b.disabled=not known
+		grid.add_child(b)
+		s.text(b,"#%03d"%id,Rect2(13,6,78,26),15,s.MUTED,true)
+		if known: s.picture(b,a.c.portrait(mon),Rect2(70,4,74,78))
+		else: s.text(b,"?",Rect2(0,18,214,65),38,"8faebf",true,HORIZONTAL_ALIGNMENT_CENTER)
+		if entry.get("caught",false): s.graphic(b,"ball",Rect2(174,8,29,29))
+		s.text(b,mon.name if known else "—",Rect2(8,80,198,32),18,s.INK if known else "7e9cae",true,HORIZONTAL_ALIGNMENT_CENTER)
+		b.pressed.connect(open_record.bind(id,filter,list.get_parent()))
+	var scroll=list.get_parent()
+	scroll.set_deferred("scroll_vertical",offset)
 
-func dex_entry(id,shiny=false,first_capture=false,form=-1):
-	var back=a.finish_capture_entry if first_capture else dex
+func open_record(id,filter,scroll):
+	dex_entry(id,false,false,-1,dex.bind(filter,scroll.scroll_vertical))
+
+func dex_entry(id,shiny=false,first_capture=false,form=-1,return_page=Callable()):
+	var back=a.finish_capture_entry if first_capture else (return_page if return_page.is_valid() else dex)
 	var mon=a.c.roster[a.c.Dex.find_id(a.c.roster,id)].duplicate(true); mon["shiny"]=shiny
 	mon["form"]=a.c.forms.default_form(id) if form<0 else form
-	var list=a.inventory.page(("NEW POKEDEX ENTRY / " if first_capture else "")+"#%03d / %s / %s" % [id,mon.name," / ".join(mon.types)],back)
-	var face=TextureRect.new(); face.texture=full_picture(mon); face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; face.custom_minimum_size=Vector2(240,210); list.add_child(face)
+	var s=a.skin
+	var title=("NEW POKEDEX ENTRY / " if first_capture else "")+"#%03d / %s / %s" % [id,mon.name," / ".join(mon.types)]
+	a.panel(title,back,"#%03d   %s"%[id,mon.name],"book","New entry!" if first_capture else ("Shiny" if shiny else "Pokédex"))
+	s.panel(a.ui,Rect2(170,228,354,505),"e7f8fb",20)
+	s.panel(a.ui,Rect2(199,267,296,296),"c3eceb",148)
+	s.panel(a.ui,Rect2(216,284,262,262),"f4fffc",131)
+	s.picture(a.ui,full_picture(mon),Rect2(215,281,264,264))
+	s.text(a.ui,"   /   ".join(mon.types).to_upper(),Rect2(180,584,334,46),20,s.TEAL,true,HORIZONTAL_ALIGNMENT_CENTER)
+	s.button(a.ui,"Play cry",Rect2(205,646,284,58),a.c.audio.cry.bind(id),"navy",18)
+	var list=s.scroll(a.ui,Rect2(550,228,560,505))
 	var entry=entries.get(str(int(id)),{})
 	if not entry.is_empty():
-		a.inventory.row(list,"%s POKEMON / %.1f m / %.1f kg" % [entry.category,entry.height,entry.weight],func():pass,true)
-		var description=Label.new(); description.text=entry.text; description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; description.custom_minimum_size=Vector2(0,100); description.add_theme_font_size_override("font_size",23); list.add_child(description)
+		a.inventory.row(list,"%s Pokémon   •   %.1f m   •   %.1f kg" % [entry.category,entry.height,entry.weight],func():pass,true)
+		var description=Label.new()
+		description.text=entry.text
+		description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		description.custom_minimum_size=Vector2(0,125)
+		description.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		description.add_theme_font_size_override("font_size",21)
+		list.add_child(description)
 	if first_capture:
 		a.inventory.row(list,"CONTINUE",back)
 		a.c.audio.cry(id)
 		var message=Label.new(); message.text=a.dialog; message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; message.add_theme_font_size_override("font_size",18); list.add_child(message)
 		a.dialog=""
 		return
-	a.inventory.row(list,"PLAY CRY",a.c.audio.cry.bind(id))
-	if a.data.pokedex[str(id)].shiny: a.inventory.row(list,"SHOW NORMAL" if shiny else "SHOW SHINY",dex_entry.bind(id,not shiny,false,mon.form))
+	var record=a.data.pokedex.get(str(id),{})
+	if record.get("shiny",false): a.inventory.row(list,"Show normal" if shiny else "Show shiny",dex_entry.bind(id,not shiny,false,mon.form,back))
 	if a.c.forms.count(id)>1:
-		for known in a.data.pokedex[str(id)].get("forms",[]): a.inventory.row(list,"FORM / "+a.c.forms.label(id,int(known)),dex_entry.bind(id,shiny,false,int(known)),int(known)==int(mon.form))
+		for known in record.get("forms",[]): a.inventory.row(list,"Form / "+a.c.forms.label(id,int(known)),dex_entry.bind(id,shiny,false,int(known),back),int(known)==int(mon.form))
 	if a.EVOLUTIONS.has(id): a.inventory.row(list,"EVOLUTION: Lv.%d -> %s" % [a.EVOLUTIONS[id][0],a.mon_name(a.EVOLUTIONS[id][1])],func():pass,true)
 	var trades={64:65,67:68,75:76,93:94}
 	if trades.has(id): a.inventory.row(list,"EVOLUTION: Link Cable -> "+a.mon_name(trades[id]),func():pass,true)
 	for stone in a.extras.STONES:
 		if a.extras.STONES[stone].has(id): a.inventory.row(list,"EVOLUTION: "+stone+" -> "+a.mon_name(a.extras.STONES[stone][id]),func():pass,true)
 	for source in locations(id): a.inventory.row(list,source,func():pass,true)
-	a.inventory.row(list,"BACK TO POKEDEX",dex)
+	a.inventory.row(list,"Back to Pokédex",back)
 
 func locations(id) -> Array:
 	var result=[]

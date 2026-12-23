@@ -1,5 +1,6 @@
 extends RefCounted
 var a
+const CAPTURE_BALLS=["masterball","greatball","ultraball","repeatball","timerball","netball","nestball"]
 const LINK_EVOLUTIONS={64:65,67:68,75:76,93:94}
 const STONES={"moonstone":{30:31,33:34,35:36,39:40},"firestone":{37:38,58:59,133:136},"waterstone":{61:62,90:91,120:121,133:134},"thunderstone":{25:26,133:135},"leafstone":{44:45,70:71,102:103}}
 const VITAMINS={"hpup":"hp","protein":"atk","iron":"def","calcium":"spa","zinc":"spd","carbos":"spe"}
@@ -94,7 +95,7 @@ func targets(id):
 			if not a.data.has("mail_notes"): a.data.mail_notes={}
 			a.data.mail_notes[id]=edit.text; a.save(); a.inventory.bag())
 		return
-	if id in ["masterball","greatball","ultraball","repeatball","timerball","netball","nestball"]:
+	if id in CAPTURE_BALLS:
 		if not a.in_battle: a.dialog="Use this Ball during a wild Pokemon battle."; a.clear_ui()
 		else: a.clear_ui(); a.throw_ball(id=="masterball",id)
 		return

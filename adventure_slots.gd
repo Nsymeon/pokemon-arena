@@ -19,7 +19,9 @@ func info(slot) -> Dictionary:
 			if value.has("world_map"): place=c.adventure.world.maps[value.world_map].name.replace("_"," ")
 			var team=value.party
 			var lead="Choose your starter" if team.is_empty() else c.adventure.mon_name(int(team[0].id))+" Lv."+str(int(team[0].level))
-			return {"status":place+" / "+lead+(" / BACKUP RECOVERY" if suffix!="" else ""),"playable":true,"existing":true}
+			return {"status":place+" / "+lead+(" / BACKUP RECOVERY" if suffix!="" else ""),"playable":true,"existing":true,
+				"trainer":value.get("player_name","Trainer"),"team":team,"avatar":value.get("avatar",c.adventure.avatar.DEFAULT),
+				"place":place.capitalize(),"recovery":suffix!=""}
 	return {"status":"SAVE DAMAGED / preserved" if exists else "NEW ADVENTURE", "playable":not exists,"existing":exists}
 
 func slot_files(slot: int) -> Array:
@@ -33,34 +35,59 @@ func slot_files(slot: int) -> Array:
 		if FileAccess.file_exists(path+suffix): files.append(path+suffix)
 	return files
 
+func backdrop(page):
+	c.frontend.page=page
+	c.frontend.background()
+	c.adventure.skin.graphic(c.frontend.layer,"valley",Rect2(0,0,1280,960))
+
 func show(notice: String=""):
 	pending_delete=-1
-	c.frontend.background(); c.frontend.page="slots"
-	c.frontend.label("ADVENTURE / SAVE SLOTS",Vector2(255,100),42,Color("f9d86b"))
-	c.frontend.label("Each slot has its own trainer, Pokemon, story and backup.",Vector2(250,170),21)
-	for i in range(paths.size()):
+	backdrop("slots")
+	var s=c.adventure.skin
+	var ui=c.frontend.layer
+	s.panel(ui,Rect2(163,92,954,771),"103550f7",34,"92ebdd",16)
+	s.text(ui,"KANTO REGION",Rect2(216,122,810,32),17,s.MINT,true)
+	s.text(ui,"Choose your adventure",Rect2(214,156,830,67),43,"ffffff",true)
+	s.graphic(ui,"bag",Rect2(965,123,88,88))
+	for i in paths.size():
 		var summary=info(i)
-		var button=Button.new(); button.position=Vector2(160,265+i*155); button.size=Vector2(730,115)
-		button.text="SLOT %d%s\n%s" % [i+1," / CURRENT" if i==selected else "",summary.status]
-		button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		button.add_theme_font_size_override("font_size",22); button.disabled=not summary.playable
-		button.pressed.connect(select_slot.bind(i,true)); c.frontend.layer.add_child(button)
-		var erase=Button.new(); erase.text="DELETE"; erase.position=Vector2(920,290+i*155); erase.size=Vector2(200,65)
-		erase.add_theme_font_size_override("font_size",22); erase.add_theme_color_override("font_color",Color("ffafa6"))
-		erase.disabled=slot_files(i).is_empty(); erase.pressed.connect(confirm_delete.bind(i)); c.frontend.layer.add_child(erase)
-	c.frontend.label(notice if notice!="" else "Delete clears only that slot and its backups. You will be asked to confirm.",Vector2(160,765),19,Color("77e2b0"))
-	c.frontend.button("BACK",Rect2(490,835,300,60),c.frontend.show_modes)
+		var present=summary.has("team")
+		var y=250+i*161
+		var b=s.button(ui,"",Rect2(207,y,735,142),select_slot.bind(i,true),"mint" if present and i==selected else "light")
+		b.disabled=not summary.playable
+		var color=["3789ba","2ba286","e88644"][i%3]
+		s.panel(b,Rect2(13,12,108,118),color,14)
+		s.text(b,"SLOT %02d"%(i+1),Rect2(13,17,108,24),14,"ffffff",true,HORIZONTAL_ALIGNMENT_CENTER)
+		if present:
+			s.trainer(b,c.adventure,summary.avatar,Rect2(25,41,84,86))
+			s.text(b,summary.trainer,Rect2(144,17,326,44),27,s.INK,true)
+			s.text(b,summary.place,Rect2(145,60,363,30),18,s.MUTED)
+			s.text(b,"Recover backup" if summary.recovery else "Continue",Rect2(145,95,327,29),17,s.TEAL,true)
+			for j in summary.team.size():
+				s.picture(b,c.portrait(summary.team[j]),Rect2(518+(j%3)*63,12+int(j/3)*59,58,58))
+		else:
+			s.graphic(b,"plus",Rect2(35,51,64,64),color)
+			s.text(b,"New adventure" if summary.playable else summary.status,Rect2(146,25,552,48),26,s.INK,true)
+			s.text(b,"Create a trainer and start in Pallet Town." if summary.playable else "This save is protected from being overwritten.",Rect2(147,73,559,41),18,s.MUTED)
+		var erase=s.button(ui,"DELETE",Rect2(958,y+45,122,52),confirm_delete.bind(i),"danger",16)
+		erase.disabled=slot_files(i).is_empty()
+		if erase.disabled: erase.visible=false
+	s.text(ui,notice if notice!="" else "Each slot has its own trainer, team and backup.",Rect2(211,741,650,80),18,"dbf8fc",false,HORIZONTAL_ALIGNMENT_LEFT,true)
+	s.button(ui,"Back",Rect2(891,753,184,55),c.frontend.show_modes,"gold",20)
 
 func confirm_delete(slot: int):
-	if slot<0 or slot>=paths.size() or c.adventure.exploring or c.adventure.in_battle: return
+	if slot<0 or slot>=paths.size(): return
 	if slot_files(slot).is_empty(): show("That slot is already empty."); return
-	pending_delete=slot; c.frontend.background(); c.frontend.page="delete_save"
-	c.frontend.label("DELETE ADVENTURE / SLOT "+str(slot+1)+"?",Vector2(220,150),38,Color("ffafa6"))
-	var summary=Label.new(); summary.text=str(info(slot).status); summary.position=Vector2(180,265); summary.size=Vector2(920,90)
-	summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; summary.add_theme_font_size_override("font_size",24); c.frontend.layer.add_child(summary)
-	c.frontend.label("Permanently remove this trainer, Pokemon, items and story progress,\nincluding automatic backups and copies made before a reset.\nThis cannot be undone. Other slots and modes are unaffected.",Vector2(180,390),23)
-	c.frontend.button("CANCEL / KEEP SAVE",Rect2(180,590,920,70),show)
-	c.frontend.button("DELETE SLOT "+str(slot+1)+" PERMANENTLY",Rect2(180,700,920,65),delete_confirmed)
+	pending_delete=slot
+	backdrop("delete_save")
+	var s=c.adventure.skin
+	var ui=c.frontend.layer
+	s.panel(ui,Rect2(186,187,908,586),"103550",30,"ffa798",12)
+	s.text(ui,"Delete adventure in slot %d?"%(slot+1),Rect2(244,223,800,69),38,"ffbdad",true)
+	s.text(ui,info(slot).status,Rect2(244,309,792,81),22,"ffffff",true,HORIZONTAL_ALIGNMENT_LEFT,true)
+	s.text(ui,"This permanently removes the trainer, Pokémon, items and progress in this slot, including its backups and pre-reset copies. Other slots and modes are unaffected. This cannot be undone.",Rect2(244,400,792,130),21,"e2f5ff",false,HORIZONTAL_ALIGNMENT_LEFT,true)
+	s.button(ui,"CANCEL / KEEP SAVE",Rect2(244,557,792,68),show,"mint",19)
+	s.button(ui,"DELETE SLOT "+str(slot+1)+" PERMANENTLY",Rect2(244,647,792,62),delete_confirmed,"danger",18)
 
 func delete_confirmed() -> bool:
 	var a=c.adventure; var slot=pending_delete

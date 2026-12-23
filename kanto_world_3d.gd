@@ -61,7 +61,10 @@ func preload_neighbor():
 	if closing or preloading or neighbors.is_empty(): return
 	preloading=true
 	var next=neighbors.pop_front()
-	if not map_cache.has(next.id): await build_terrain(next.id,true)
+	# A cold start directly on a border exposes the neighbour in the camera.
+	# Give just that visible map a larger slice before the player crosses.
+	var at_edge=next.get("distance",INF)<=4.0
+	if not map_cache.has(next.id): await build_terrain(next.id,true,6000 if at_edge else 2500)
 	if closing: preloading=false; return
 	if is_instance_valid(map_cache.get(next.id)):
 		scenery.ready_map(next.id)
@@ -211,7 +214,7 @@ static func cave_height(meta,events,index:int,width:int) -> float:
 	if meta.tiles[behind] not in ["cliff","void"]: return .52
 	return 1.
 
-func build_terrain(map_id: String, cooperative: bool=false):
+func build_terrain(map_id: String, cooperative: bool=false, slice_us: int=2500):
 	# Each pending map owns its stamp list. It can yield between small chunks
 	# without mixing geometry with live actors, props or another map build.
 	var kit=Kit.new(); kit.meshes=self.kit.meshes; kit.materials=self.kit.materials; kit.art=self.kit.art
@@ -312,7 +315,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			for edits in w.events.catalog[loaded].get("patches",{}).values():
 				for edit in edits: original_tiles[int(edit.y)*width+int(edit.x)]=true
 	for i in room.cells.size():
-		if cooperative and map_id!=w.current and i%24==0 and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and i%24==0 and Time.get_ticks_usec()-slice_started>slice_us:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
@@ -463,14 +466,14 @@ func build_terrain(map_id: String, cooperative: bool=false):
 		kit.building(rect,str(b[4]),str(b[5]),doors)
 	for tree in meta.get("trees",[]):
 		kit.tree(Vector3(float(tree[0]),0,float(tree[1])),int(tree[0])+int(tree[1]),bool(tree[2]))
-		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>slice_us:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
 			slice_started=Time.get_ticks_usec()
 	for batch in kit.batches.keys():
 		kit.flush_batch(terrain,batch)
-		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>slice_us:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
@@ -489,7 +492,7 @@ func build_terrain(map_id: String, cooperative: bool=false):
 			else: kit.doorway(p,not ("MART" in loaded or "POKEMON_CENTER" in loaded),.94)
 	for batch in kit.batches.keys():
 		kit.flush_batch(terrain,batch)
-		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>2500:
+		if cooperative and map_id!=w.current and Time.get_ticks_usec()-slice_started>slice_us:
 			max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-slice_started)
 			await stream_step
 			if closing or not is_instance_valid(terrain) or terrain.get_meta("cancelled",false): return
