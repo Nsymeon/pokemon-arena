@@ -58,7 +58,7 @@ func intermission(c):
 	var lost = 0
 	for member in c.player_states:
 		if member.hp <= 0: lost += 1
-	if lost < 3 and c.enemy_active < 3: return
+	if lost < 3 and c.enemy_bench.states.filter(func(f):return f.hp<=0).size() < 3: return
 	var choices = [2,3,4,5]
 	choices.erase(active)
 	active = choices[c.rng.randi_range(0,choices.size()-1)]
@@ -136,12 +136,17 @@ func tests(c):
 	f.data.types = ["Ice"]
 	c.check(movement(f)==1.15,"Ice types have ice field mobility")
 	c.pick(25,7)
+	c.team_mode = true
+	c.start_match()
 	reset(c,10)
 	var first = active
-	c.enemy_active = 2
+	c.enemy_bench.states[0].hp=0
+	c.enemy_bench.states[2].hp=0
+	c.enemy_bench.activate(c,5)
 	intermission(c)
 	c.check(active==first and not changed,"No early field change")
-	c.enemy_active = 3
+	c.enemy_bench.states[5].hp=0
+	c.enemy_bench.activate(c,1)
 	intermission(c)
 	c.check(active!=first and changed,"Three knockouts trigger a different field")
 	first = active
@@ -167,7 +172,7 @@ func tests(c):
 		c.shots.clear()
 		c.result_time = c.FAINT_RESULT_TIME
 		c.advance_team()
-	c.check(changed and active!=first and c.enemy_active==3,"Full team battle changes field at the third knockout")
+	c.check(changed and active!=first and c.enemy.hp>0,"Full team battle changes field at the third knockout")
 	c.arena_choice.select(0)
 	c.pick(25,7)
 	reset(c,0)

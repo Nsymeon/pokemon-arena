@@ -241,7 +241,7 @@ func teleport():
 func draw():
 	if w().current.contains("ROCK_TUNNEL") and not done("lit:"+w().current):
 		# A light overlay preserves navigation; Flash visibly removes it.
-		a.draw_rect(Rect2(0,90,1280,700),Color(0.025,0.025,0.08,0.42))
+		a.draw_rect(a.MAP_VIEW,Color(0.025,0.025,0.08,0.42))
 	if riding and outdoor():
 		var p=w().view3d.screen_point(a.position_world)+Vector2(0,11) if w().view3d.enabled else a.position_world-a.camera+Vector2(0,101)
 		a.draw_arc(p+Vector2(-15,0),11,0,TAU,20,Color("324859"),3)

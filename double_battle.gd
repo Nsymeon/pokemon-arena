@@ -66,7 +66,7 @@ func mark_entry(c,f):
 
 func tick(c,dt):
 	settle(c,dt); target(c)
-	if c.result!="": return
+	if c.result!="" or c.switch_menu: return
 	c.adventure.mark_participant(); c.support.tick(dt)
 	var fighters=squad(c,true)+squad(c,false)
 	for f in fighters: mark_entry(c,f)
@@ -135,25 +135,45 @@ func settle(c,dt,replace=true):
 			var f=pool[slots[lane]]
 			if f.hp>0: continue
 			if not f.fainted:
+				f["was_controlled"]=friendly and slots[lane]==c.player_active
 				f.fainted=true; f["double_faint"]=0.; f["faint_frame"]=c.art.frame(f); f["faint_delay"]=0.
 				f.dash_time=0; f.attack_time=0; f.charge_left=0; f.pending_move={}; f.stages.clear()
 				if not friendly:
 					c.enemy=f; c.enemy_active=int(f.battle_slot); c.adventure.record_knockout(true)
 			f.double_faint=float(f.get("double_faint",0))+dt
-			if not replace or f.double_faint<c.FAINT_RESULT_TIME: continue
-			for slot in pool.size():
-				if slot in slots or pool[slot].hp<=0: continue
-				var controlled=friendly and slots[lane]==c.player_active
-				slots[lane]=slot; place(c,pool[slot],friendly,lane)
-				if controlled: focus(c,slot)
-				break
 	c.enemy=selected; c.enemy_active=enemy_index
 	if c.player.hp<=0:
 		for slot in player_slots:
 			if c.player_states[slot].hp>0: focus(c,slot); break
-	if replace:
-		var ending=outcome(c)
-		if ending!="": c.result=ending; c.result_time=0; c.quick_attack_active=false
+	if not replace: return
+	var ending=outcome(c)
+	if ending!="":
+		c.result=ending; c.result_time=0; c.quick_attack_active=false
+		return
+	for lane in enemy_slots.size():
+		var fallen=c.enemy_bench.states[enemy_slots[lane]]
+		if fallen.hp>0 or fallen.double_faint<c.FAINT_RESULT_TIME: continue
+		var slot=c.enemy_bench.best_reserve(c)
+		if slot<0: break
+		enemy_slots[lane]=slot
+		place(c,c.enemy_bench.states[slot],false,lane)
+	prompt_next(c)
+
+func prompt_next(c):
+	if c.switch_menu or not c.has_player_reserve(): return
+	for slot in player_slots:
+		var f=c.player_states[slot]
+		if f.hp<=0 and f.get("double_faint",0)>=c.FAINT_RESULT_TIME:
+			c.prompt_replacement(slot)
+			return
+
+func replace_player(c,fallen,slot):
+	var lane=player_slots.find(fallen)
+	player_slots[lane]=slot
+	place(c,c.player_states[slot],true,lane)
+	if c.player.hp<=0 or c.player_states[fallen].get("was_controlled",false): focus(c,slot)
+	c.adventure.mark_participant()
+	prompt_next(c)
 
 func outcome(c) -> String:
 	var lost=c.player_states.all(func(f):return f.hp<=0)

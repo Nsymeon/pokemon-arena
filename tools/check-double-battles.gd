@@ -66,7 +66,26 @@ func run():
 	fixture(); c.player.hp=0; c.doubles.settle(c,.1)
 	c.check(c.player_active==1 and c.result=="","Control moves to surviving ally without ending the fight")
 	c.doubles.settle(c,c.FAINT_RESULT_TIME)
+	c.check(c.switch_menu and c.forced_slot==0 and not c.request_switch(1),"Active ally cannot fill a fainted slot")
+	c.check(c.request_switch(2) and c.player_active==2 and not c.switch_menu,"Choose replacement and retain control")
 	c.check(2 in c.doubles.player_slots and c.player_states[2].double_cooldowns==[0.,0.,0.,0.],"Fainted partner is replaced by a reserve with clear cooldowns")
+	fixture()
+	for f in c.allies(): f.hp=0
+	c.doubles.settle(c,c.FAINT_RESULT_TIME)
+	c.check(c.request_switch(2) and not c.switch_menu and c.player_active==2,"Only one reserve when both allies faint")
+	fixture()
+	var fourth=c.player_states[2].duplicate(true); fourth.battle_slot=3
+	c.player_states.append(fourth); a.data.party.append(a.data.party[2].duplicate(true))
+	for f in c.allies(): f.hp=0
+	c.doubles.settle(c,c.FAINT_RESULT_TIME)
+	c.check(c.request_switch(3) and c.forced_slot==1 and not c.request_switch(3),"Second replacement cannot duplicate the first")
+	c.check(c.request_switch(2) and not c.switch_menu and c.doubles.player_slots==[3,2],"Two vacant lanes filled independently")
+	fixture()
+	reserve=c.enemy.duplicate(true); reserve.battle_slot=2
+	c.enemy_bench.states.append(reserve)
+	c.foes()[0].hp=0
+	c.doubles.settle(c,c.FAINT_RESULT_TIME)
+	c.check(c.doubles.enemy_slots==[2,1] and c.enemy_bench.used==0,"Enemy replaces only its fainted lane without spending a switch")
 	fixture(); var target=c.foes()[0]; target.hp=0; c.doubles.settle(c,.1)
 	c.check(c.result=="" and a.encounter.rewarded.size()==1,"One opposing faint grants one reward without ending the double")
 	var xp=a.data.party.map(func(mon):return mon.xp)

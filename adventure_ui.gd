@@ -11,16 +11,16 @@ var hud={}
 
 func draw_field(a,location,wild):
 	if hud.is_empty():
-		hud={"card":style("1c4b69",14),"lead":style("1a5d6b",14,"5ad6be"),
-			"chip":style("245575",12),"key":style("d7f5f2",7),"dialog":style("effbff",22,"70d8c6",7)}
+		hud={"chip":style("245575",12),"dialog":style("effbff",22,"70d8c6",7)}
 	var keys=a.c.controls
 	a.draw_rect(Rect2(0,0,1280,90),Color("103550"))
 	a.draw_rect(Rect2(0,87,1280,3),Color("65d9c5"))
 	var safari=a.services.state()
 	var place=str(location).replace("_"," / ").capitalize()
 	a.draw_string(a.font,Vector2(29,38),place,HORIZONTAL_ALIGNMENT_LEFT,608,26,Color.WHITE)
-	var hint="KANTO     •     "+keys.text("map")+"   Local map"
+	var hint="Esc   Menu  /  Pokémon     •     "+keys.text("map")+"   Local map"
 	if safari.safari: hint="SAFARI     •     %d steps     •     %d balls"%[safari.safari_steps,safari.safari_balls]
+	elif a.data.party.is_empty(): hint=a.objective()
 	elif wild: hint+="     •     Walk into a wild Pokémon to battle"
 	a.draw_string(a.font,Vector2(30,68),hint,HORIZONTAL_ALIGNMENT_LEFT,590,16,Color(MINT))
 	var status=["%d / 8 badges"%a.Finale.badges(a),"%d Poké Balls"%a.data.balls,"$%d"%a.data.money]
@@ -36,37 +36,11 @@ func draw_field(a,location,wild):
 		var move=""
 		for action in ["up","left","down","right"]: move+=keys.text(action).get_slice(" / ",0)
 		a.draw_string(a.font,Vector2(660,78),"Move    "+move+"   /   "+keys.text("click_move"),HORIZONTAL_ALIGNMENT_RIGHT,580,15,Color("cbe4f3"))
-	a.draw_rect(Rect2(0,790,1280,170),Color("103550"))
-	for i in a.data.party.size():
-		var mon=a.data.party[i]
-		var x=18+209*i
-		a.draw_style_box(hud.lead if i==0 else hud.card,Rect2(x,800,199,89))
-		a.draw_texture_rect(a.c.portrait(mon),Rect2(x+8,808,51,51),false)
-		a.draw_string(a.font,Vector2(x+66,827),a.collection.title(mon),HORIZONTAL_ALIGNMENT_LEFT,127,16,Color.WHITE)
-		if mon.get("is_egg",false):
-			a.words("Walk to hatch",Vector2(x+66,850),14,Color(MINT))
-			continue
-		a.words("Lv.%d    HP %d%%"%[mon.level,roundi(mon.hp*100)],Vector2(x+66,850),14,Color("d6ecf9"))
-		for bar in 2:
-			var progress=mon.hp if bar==0 else a.xp_ratio(mon)
-			var color="79baff" if bar==1 else ("64edbf" if mon.hp>.5 else "ffbc53" if mon.hp>.2 else "ff737a")
-			a.draw_rect(Rect2(x+12,863+bar*11,175,5),Color("0a2945"))
-			a.draw_rect(Rect2(x+12,863+bar*11,175*progress,5),Color(color))
-	if a.data.party.is_empty():
-		a.words(a.objective(),Vector2(31,853),21,Color("ffffff"))
-	var actions=[["sprint","Run"],["interact","Talk"],["encounter","Wild names"],["party","Team"],["bag","Bag"],["save","Save"],["","Menu"]]
-	for i in actions.size():
-		var x=24+i*178
-		var key=keys.text(actions[i][0]) if i<6 else "Esc"
-		var width=clampf(a.font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+22,40,82)
-		a.draw_style_box(hud.key,Rect2(x,901,width,31))
-		a.draw_string(a.font,Vector2(x,922),key,HORIZONTAL_ALIGNMENT_CENTER,width,15,Color(INK))
-		a.words(actions[i][1],Vector2(x+width+9,922),15,Color.WHITE)
-	if a.save_error!="": a.words(a.save_error,Vector2(24,953),14,Color("ff9999"))
+	if a.save_error!="": a.words(a.save_error,Vector2(24,118),16,Color("ff9999"))
 	if a.dialog!="":
-		a.draw_style_box(hud.dialog,Rect2(80,613,1120,161))
-		a.draw_multiline_string(a.font,Vector2(107,648),a.wrapped(a.dialog),HORIZONTAL_ALIGNMENT_LEFT,1060,20,4,Color(INK))
-		a.draw_string(a.font,Vector2(862,756),keys.text("interact")+"   /   "+("Next" if not a.dialog_pages.is_empty() else "Close"),HORIZONTAL_ALIGNMENT_RIGHT,303,16,Color(TEAL))
+		a.draw_style_box(hud.dialog,Rect2(80,783,1120,161))
+		a.draw_multiline_string(a.font,Vector2(107,818),a.wrapped(a.dialog),HORIZONTAL_ALIGNMENT_LEFT,1060,20,4,Color(INK))
+		a.draw_string(a.font,Vector2(862,926),keys.text("interact")+"   /   "+("Next" if not a.dialog_pages.is_empty() else "Close"),HORIZONTAL_ALIGNMENT_RIGHT,303,16,Color(TEAL))
 
 func style(fill,r=15,border="",shadow=0):
 	var s=StyleBoxFlat.new()

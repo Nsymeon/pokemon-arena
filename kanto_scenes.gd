@@ -328,15 +328,15 @@ func draw():
 		a.draw_set_transform(w.flat_origin(),0,Vector2.ONE*w.flat_zoom)
 		w.person(positions.scene_oak,"prof_oak")
 		a.draw_set_transform(Vector2.ZERO)
-	if index<sequence.size() and sequence[index].get("flash",false): a.draw_rect(Rect2(0,90,1280,700),Color(0.75,0.9,1.0,0.4*maxf(0.0,1.0-absf(elapsed-1.2)*2)))
+	if index<sequence.size() and sequence[index].get("flash",false): a.draw_rect(a.MAP_VIEW,Color(0.75,0.9,1.0,0.4*maxf(0.0,1.0-absf(elapsed-1.2)*2)))
 	a.draw_rect(Rect2(0,90,1280,38),Color(0.02,0.04,0.06,0.95))
-	a.draw_rect(Rect2(40,640,1200,140),Color(0.02,0.04,0.06,0.96))
-	a.draw_multiline_string(a.font,Vector2(65,681),a.wrapped(subtitle),HORIZONTAL_ALIGNMENT_LEFT,1140,22,3,Color("f1ecd9"))
-	a.words("SCENE / Enter or "+a.c.controls.text("interact")+": next / Esc: skip",Vector2(65,762),13,Color("a8b9bd"))
+	a.draw_rect(Rect2(40,810,1200,140),Color(0.02,0.04,0.06,0.96))
+	a.draw_multiline_string(a.font,Vector2(65,851),a.wrapped(subtitle),HORIZONTAL_ALIGNMENT_LEFT,1140,22,3,Color("f1ecd9"))
+	a.words("SCENE / Enter or "+a.c.controls.text("interact")+": next / Esc: skip",Vector2(65,932),13,Color("a8b9bd"))
 	if index<sequence.size():
 		var step=sequence[index]
 		if step.has("portrait"):
-			a.draw_circle(Vector2(640,390),115,Color(0.8,0.95,1,0.15))
+			a.draw_circle(Vector2(640,475),115,Color(0.8,0.95,1,0.15))
 			a.draw_texture_rect(a.c.portraits[int(step.portrait)],Rect2(540,290,200,200),false)
 		if step.get("effect","")=="smash":
 			var center=w.view3d.screen_point(Vector2(step.point)) if w.view3d.enabled else w.flat_origin()+Vector2(step.point)*w.flat_zoom

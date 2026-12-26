@@ -76,7 +76,11 @@ var click_move = false
 var click_destination = Vector2.ZERO
 var sprinting = false
 var player_states: Array = []
-var switch_menu = false
+var forced_slot = -1
+var switch_menu = false:
+	set(value):
+		switch_menu = value
+		if not value: forced_slot = -1
 var switch_time = -1.0
 var switch_target = -1
 var switch_cooldown = 0.0
@@ -295,6 +299,9 @@ func _unhandled_input(event):
 		return
 	if adventure.exploring:
 		adventure.handle_input(event)
+		return
+	if forced_slot >= 0:
+		switch_input(event)
 		return
 	if adventure.in_battle and adventure.modal != "":
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE: adventure.back_ui()
@@ -651,6 +658,9 @@ func steer_homing(shot: Dictionary, dt: float):
 func _process(delta):
 	audio.update_music()
 	if frontend.layer != null and frontend.layer.visible: return
+	if forced_slot >= 0:
+		queue_redraw()
+		return
 	adventure.trainer_tower.tick(delta)
 	if adventure.in_battle and not paused: adventure.progress_time = maxf(0,adventure.progress_time-delta)
 	if adventure.in_battle and adventure.modal != "":
@@ -1216,7 +1226,7 @@ func _draw():
 			for i in range(10):
 				draw_rect(Rect2(40+i*120,180,120,600*shutter),Color("334354"))
 			label_at("FIELD CHANGE / " + fields.LABELS[fields.active].to_upper(),Vector2(400,220),21,GOLD)
-	elif result != "" and resolution_ready():
+	elif result != "" and resolution_ready() and not switch_menu:
 		overlay(result + (" / " + opponent_name().to_upper() if not enemy_party.is_empty() else ""), ("R / Tab: League progress" + (" / " + campaign.error if campaign.error != "" else " / SAVED")) if campaign.active else ("Enter / "+controls.text("interact")+": return to adventure" if adventure.in_battle else "R: rematch  •  Tab: choose Pokémon"))
 	elif paused:
 		overlay("PAUSED", "Esc to resume" if adventure.in_battle else "Esc to resume  •  R to restart")
@@ -2234,14 +2244,26 @@ func replacement(friendly: bool, index: int) -> Dictionary:
 
 func advance_team():
 	if adventure.in_battle: adventure.record_knockout()
-	player.entering = false
-	enemy.entering = false
 	if player.hp <= 0:
 		player_states[player_active] = player
-		activate_player(next_player_reserve())
-		sprinting = false
+		prompt_replacement(player_active)
+		return
+	finish_replacement(-1)
+
+func prompt_replacement(fallen: int):
+	forced_slot = fallen
+	switch_menu = true
+	click_move = false
+	quick_attack_active = false
+	sprinting = false
+
+func finish_replacement(slot: int):
+	player.entering = false
+	enemy.entering = false
+	# In a double knockout, neither side sees the other's incoming choice.
 	if enemy.hp <= 0:
-		enemy_bench.activate(self,enemy_bench.reserve(self))
+		enemy_bench.activate(self,enemy_bench.best_reserve(self))
+	if slot >= 0: activate_player(slot)
 	result = ""
 	result_time = 0
 	fields.intermission(self)
@@ -2291,7 +2313,7 @@ func style_tests():
 	check(can_continue_team(), "Team with reserves continues")
 	result_time = FAINT_RESULT_TIME
 	advance_team()
-	check(enemy_active == 1 and enemy.hp == enemy.data.hp, "Next rival enters at full HP")
+	check(enemy_active > 0 and enemy.hp == enemy.data.hp, "Next rival enters at full HP")
 	check(player.hp == preserved_hp and not player.entering, "Survivor keeps HP and stays on field")
 	check(countdown == SEND_OUT_TIME and enemy.entering and result == "", "Replacement plays summon before combat resumes")
 	countdown = 0
@@ -2314,9 +2336,9 @@ func style_tests():
 		finish_round()
 		_process(FAINT_RESULT_TIME + 0.1)
 		if i < 5:
-			check(result == "" and enemy_active == i + 1 and countdown == SEND_OUT_TIME, "Automatic replacement %d" % i)
+			check(result == "" and enemy.hp > 0 and enemy_bench.states.filter(func(f):return f.hp<=0).size()==i+1 and countdown == SEND_OUT_TIME, "Automatic replacement %d" % i)
 		else:
-			check(result == "VICTORY" and enemy_active == 5, "Victory only after sixth rival faints")
+			check(result == "VICTORY" and enemy_bench.reserve(self)<0 and not switch_menu, "Victory only after sixth rival faints")
 	selecting = true
 	var saved_player = player_team.duplicate()
 	var saved_enemy = enemy_team.duplicate()
@@ -2395,13 +2417,14 @@ func capture_style():
 	get_tree().quit()
 
 func has_player_reserve() -> bool:
-	return next_player_reserve() >= 0
+	for slot in player_states.size():
+		if available_reserve(slot): return true
+	return false
 
-func next_player_reserve() -> int:
-	for step in range(1, player_states.size()):
-		var slot = (player_active + step) % player_states.size()
-		if player_states[slot].hp > 0: return slot
-	return -1
+func available_reserve(slot: int) -> bool:
+	if slot < 0 or slot >= player_states.size() or player_states[slot].hp <= 0: return false
+	if adventure.in_battle and adventure.data.party[slot].get("is_egg",false): return false
+	return slot not in doubles.player_slots if doubles.active(self) else slot != player_active
 
 func activate_player(slot: int):
 	click_move = false
@@ -2426,11 +2449,18 @@ func activate_player(slot: int):
 	sprinting = false
 
 func request_switch(slot: int) -> bool:
+	if forced_slot >= 0:
+		if not available_reserve(slot): return false
+		var fallen = forced_slot
+		switch_menu = false
+		if doubles.active(self): doubles.replace_player(self,fallen,slot)
+		else: finish_replacement(slot)
+		return true
 	if doubles.active(self) and slot in doubles.player_slots and slot!=player_active:
 		if paused or countdown>0 or result!="" or switch_time>=0 or enemy_bench.timer>=0: return false
 		return doubles.focus(self,slot)
 	if not team_mode or paused or countdown > 0 or result != "" or switch_time >= 0 or enemy_bench.timer>=0: return false
-	if slot < 0 or slot >= player_states.size() or slot == player_active or player_states[slot].hp <= 0: return false
+	if not available_reserve(slot): return false
 	if player.get("movement_lock",0)>0 or player.get("charge_left", 0.0) > 0 or player.get("volatile", {}).get("partiallytrapped", 0) > 0 or player.get("volatile",{}).get("airborne",0)>0 or player.get("volatile",{}).get("underground",0)>0:
 		Conditions.note(player, "CANNOT SWITCH")
 		return false
@@ -2477,34 +2507,74 @@ func complete_switch():
 	particles.clear()
 
 func switch_input(event):
-	if controls.matches(event,"switch") or (event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE): switch_menu=false
+	if controls.matches(event,"switch") or (event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE):
+		if forced_slot < 0: switch_menu=false
+		return
 	for i in range(6):
-		if controls.matches(event,"slot"+str(i+1)): request_switch(i)
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var mouse = get_global_mouse_position()
-		for i in range(6):
-			if switch_card(i).has_point(mouse): request_switch(i)
+		if controls.matches(event,"slot"+str(i+1)) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and switch_card(i).has_point(event.position)):
+			request_switch(i)
+			return
 
 func switch_card(slot: int) -> Rect2:
-	return Rect2(260 + (slot % 2) * 390, 280 + (slot / 2) * 125, 370, 110)
+	var row = slot / 2
+	var top = 273 + (3 - ceili(player_states.size()/2.0))*68
+	return Rect2(216 + (slot % 2)*432, top + row*136, 416, 122)
+
+var switch_styles = {}
 
 func draw_switch_menu():
-	draw_rect(Rect2(0, 0, 1280, 960), Color(0.02, 0.04, 0.08, 0.88))
-	label_at("CHOOSE YOUR POKÉMON", Vector2(390, 220), 30, GOLD)
-	label_at("Battle paused • Click a Pokemon to switch • "+controls.text("switch")+" / Esc to return", Vector2(370, 252), 15)
-	for i in range(player_states.size()):
-		var f: Dictionary = player_states[i]
+	if switch_styles.is_empty():
+		var skin = adventure.skin
+		switch_styles = {
+			"window":skin.style("103550",28,"39889a",10),
+			"ready":skin.style("effaff",18),
+			"hover":skin.style("fff6d8",18,"ffcf54"),
+			"off":skin.style("204762",18),
+			"key":skin.style("0b7278",10),
+			"portrait":skin.style("cbe9ef",40)
+		}
+	var forced = forced_slot >= 0
+	var top = switch_card(0).position.y
+	var bottom = switch_card(player_states.size()-1).end.y
+	var title = "Choose your Pokémon"
+	var hint = "Select a partner to switch    •    "+controls.text("switch")+" / Esc to return"
+	if forced:
+		title = player_states[forced_slot].data.name+" fainted"
+		hint = "Who will battle next?    Choose a partner by clicking or pressing its key."
+	draw_rect(Rect2(0,0,1280,960),Color("061525b0"))
+	draw_style_box(switch_styles.window,Rect2(186,top-125,908,bottom-top+222))
+	label_at(title,Vector2(221,top-71),32,Color("ffda62"))
+	label_at(hint,Vector2(222,top-32),18,Color("cef1ff"))
+	for i in player_states.size():
+		var f = player_states[i]
 		var rect = switch_card(i)
-		var accent = MINT if i == player_active else GOLD if f.hp > 0 else Color("546574")
-		panel(rect, Color("172c3b"), accent)
-		var texture = portrait(f.data)
-		var size = texture.get_size() * 60.0 / maxf(texture.get_width(), texture.get_height())
-		draw_texture_rect(texture, Rect2(rect.position + Vector2(48, 52) - size / 2, size), false, Color.WHITE if f.hp > 0 else Color(0.3, 0.3, 0.3))
-		label_at("%d  %s" % [i + 1, f.data.name], rect.position + Vector2(90, 28), 20, accent)
-		label_at("ACTIVE" if i == player_active else "ALLY / TAKE CONTROL" if doubles.active(self) and i in doubles.player_slots and f.hp>0 else "FAINTED" if f.hp <= 0 else Dex.type_label(f.data), rect.position + Vector2(90, 51), 12, accent)
-		bar(rect.position + Vector2(90, 65), 245, f.hp / f.data.hp, MINT, 8)
-		label_at("HP %d / %d     ENERGY %d" % [f.hp, f.data.hp, f.energy], rect.position + Vector2(90, 94), 12)
-	label_at("Switch ready in %.1fs of battle • B to resume" % switch_cooldown if switch_cooldown > 0 else "Recall and send out • HP and energy are preserved", Vector2(390, 690), 15, GOLD)
+		var p = rect.position
+		var egg = adventure.in_battle and adventure.data.party[i].get("is_egg",false)
+		var ally = doubles.active(self) and i in doubles.player_slots and i!=player_active
+		var ready = available_reserve(i) or (not forced and ally and f.hp>0)
+		var hover = ready and rect.has_point(get_global_mouse_position())
+		var ink = Color("133655" if ready else "b2c8d3")
+		var detail = Color("0d6d73" if ready else "adc4d2")
+		draw_style_box(switch_styles.hover if hover else switch_styles.ready if ready else switch_styles.off,rect)
+		if ready:
+			draw_style_box(switch_styles.portrait,Rect2(p+Vector2(15,21),Vector2(80,80)))
+			draw_style_box(switch_styles.key,Rect2(p+Vector2(345,13),Vector2(56,30)))
+			draw_string(font,p+Vector2(345,34),controls.text("slot"+str(i+1)).get_slice(" / ",0),HORIZONTAL_ALIGNMENT_CENTER,56,15,Color.WHITE)
+		if not egg:
+			var texture = portrait(f.data)
+			var size = texture.get_size()*74.0/maxf(texture.get_width(),texture.get_height())
+			draw_texture_rect(texture,Rect2(p+Vector2(55,61)-size/2,size),false,Color.WHITE if ready else Color("939eac"))
+		draw_string(font,p+Vector2(110,35),"Egg" if egg else f.data.name,HORIZONTAL_ALIGNMENT_LEFT,230,21,ink)
+		var status = "Not available" if egg else "Fainted" if f.hp<=0 else "On the field" if not ready else "Take control" if ally else Dex.type_label(f.data)
+		label_at(status,p+Vector2(111,59),15,detail)
+		if egg: continue
+		var ratio = float(f.hp)/f.data.hp
+		var hp_color = "26ba8b" if ratio>.5 else "f3a332" if ratio>.2 else "ef6365"
+		bar(p+Vector2(111,71),280,ratio,Color(hp_color),7)
+		label_at("HP  %d / %d" % [ceili(maxf(0,f.hp)),f.data.hp],p+Vector2(111,103),15,ink)
+		draw_string(font,p+Vector2(249,103),"Energy  %d"%f.energy,HORIZONTAL_ALIGNMENT_RIGHT,142,15,detail)
+	var footer = "Battle paused    •    Choose a healthy Pokémon to continue" if forced else "Switch ready in %.1fs of battle"%switch_cooldown if switch_cooldown>0 else "Battle paused    •    HP and energy are preserved"
+	draw_string(font,Vector2(207,bottom+52),footer,HORIZONTAL_ALIGNMENT_CENTER,866,17,Color("77f1cf"))
 
 func draw_switch_recall():
 	var progress = smoothstep(0.0, 0.7, switch_time)
@@ -2560,7 +2630,14 @@ func control_tests():
 	player.hp = 0
 	finish_round()
 	advance_team()
-	check(player_active == 2, "Automatic replacement skips fainted teammates after manual switches")
+	check(switch_menu and forced_slot==0 and player_active==0, "Faint waits for the player's choice")
+	var cancel=InputEventKey.new()
+	cancel.pressed=true; cancel.keycode=KEY_ESCAPE
+	_unhandled_input(cancel)
+	_process(1.)
+	check(switch_menu and not request_switch(1) and not request_switch(0), "Cannot cancel or choose fainted teammates")
+	switch_cooldown=3.
+	check(request_switch(4) and player_active==4 and not switch_menu and countdown==SEND_OUT_TIME, "Forced choice bypasses voluntary switch cooldown")
 	countdown = 0
 	switch_menu = true
 	before_time = round_time
@@ -2777,6 +2854,7 @@ func update_resolution(delta: float):
 			fighter.flash = maxf(0, fighter.flash - dt)
 			fighter.guard = maxf(0, fighter.guard - dt)
 		update_projectiles(dt)
+		if horde.active(self): horde.settle(self,dt)
 		var until = FAINT_RESULT_TIME
 		for fighter in [player, enemy]:
 			if fighter.hp <= 0 and not fighter.get("fainted", false):
@@ -2855,7 +2933,8 @@ func persistent_attack_tests():
 	_process(1.2)
 	check(player_active == 0 and enemy_active == 0 and enemy.hp == 0, "Team replacement waits for old attacks")
 	_process(4)
-	check(player_active == 1 and enemy_active == 1 and result == "", "Both teams replace after late double knockout")
+	check(switch_menu and enemy_active==0 and player_active==0, "Late double knockout waits for selection")
+	check(request_switch(1) and player_active==1 and enemy_active!=0 and result=="", "Both teams replace after late double knockout")
 	team_mode = false
 
 func capture_persistent():

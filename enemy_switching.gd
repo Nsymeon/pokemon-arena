@@ -20,11 +20,24 @@ func reset(c):
 	c.enemy_active = 0
 
 func reserve(c) -> int:
-	if c.horde.active(c): return -1
 	for i in range(states.size()):
-		if c.doubles.active(c) and i in c.doubles.enemy_slots: continue
-		if i!=c.enemy_active and states[i].hp>0: return i
+		if available(c,i): return i
 	return -1
+
+func available(c,i) -> bool:
+	if c.horde.active(c) or states[i].hp<=0: return false
+	return i not in c.doubles.enemy_slots if c.doubles.active(c) else i!=c.enemy_active
+
+func best_reserve(c) -> int:
+	var best = -1
+	var score = -INF
+	for i in states.size():
+		if not available(c,i): continue
+		var rating = c.strategy.matchup(c,states[i])
+		if rating>score:
+			best = i
+			score = rating
+	return best
 
 func activate(c,slot):
 	c.enemy_active = slot
@@ -86,18 +99,8 @@ func tick(c,dt):
 	if c.enemy.hp/c.enemy.data.hp>0.35 and danger<2 and c.rng.randf()>0.2:
 		cooldown = c.rng.randf_range(4,7)
 		return
-	var best = -1
-	var score = -100.0
-	for i in range(states.size()):
-		if c.doubles.active(c) and i in c.doubles.enemy_slots: continue
-		if i==c.enemy_active or states[i].hp<=0: continue
-		var f = states[i]
-		var offense = 0.0
-		for move in f.data.moves:
-			if move.damage>0: offense = maxf(offense,c.Dex.effectiveness(move.type,c.Conditions.types(c.player)))
-		var rating = c.strategy.matchup(c,f)
-		if rating>score: best = i; score = rating
-	if score<=c.strategy.matchup(c,c.enemy)+0.4:
+	var best = best_reserve(c)
+	if best<0 or c.strategy.matchup(c,states[best])<=c.strategy.matchup(c,c.enemy)+0.4:
 		cooldown=c.rng.randf_range(4,7); return
 	if not request(c,best): cooldown = 2.0
 
@@ -145,6 +148,19 @@ func tests(c):
 	activate(c,next)
 	c.check(c.enemy==first and c.enemy.hp==80,"Returning enemy receives no free healing")
 	c.check(c.enemy_cooldowns==[0.0,0.0,0.0,0.0],"Returning enemy resets every move cooldown")
+	c.player.data=c.player.data.duplicate(true)
+	c.player.data.types=["Water"]
+	c.player.data.moves=[{"type":"Normal","damage":10}]
+	for f in states:
+		f.data=f.data.duplicate(true)
+		f.data.types=["Normal"]
+		f.data.moves=[{"type":"Fire","damage":10}]
+		f.hp=f.data.hp
+	states[4].data.moves=[{"type":"Electric","damage":10}]
+	c.enemy.hp=0
+	c.finish_round()
+	c.advance_team()
+	c.check(c.enemy_active==4 and used==3,"Trainer chooses a strong counter even after using all voluntary switches")
 	for f in states: f.hp = 0
 	c.check(reserve(c)==-1,"Enemy party exhausts only after every member faints")
 	c.pick(25,7)

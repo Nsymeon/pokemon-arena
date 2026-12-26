@@ -118,8 +118,8 @@ func walkable(p: Vector2, avoid_actors: bool=false) -> Vector2:
 	return best
 
 func update_camera():
-	var extent=size()-Vector2(1280,700)
-	a.camera=Vector2(clampf(a.position_world.x-640,minf(0,extent.x/2),maxf(0,extent.x)),clampf(a.position_world.y-350,minf(0,extent.y/2),maxf(0,extent.y)))
+	var extent=size()-a.MAP_VIEW.size
+	a.camera=Vector2(clampf(a.position_world.x-a.MAP_VIEW.size.x/2,minf(0,extent.x/2),maxf(0,extent.x)),clampf(a.position_world.y-a.MAP_VIEW.size.y/2,minf(0,extent.y/2),maxf(0,extent.y)))
 
 func conversation_target() -> Vector2:
 	if a.modal!="": return Vector2.INF
@@ -169,7 +169,7 @@ func tick(dt):
 		var point=conversation_target()
 		var blend=1.-exp(-dt*6.)
 		flat_zoom=lerpf(flat_zoom,1.22 if point.is_finite() else 1.,blend)
-		flat_shift=flat_shift.lerp(Vector2(640,315)-(point-a.camera)*1.22 if point.is_finite() else Vector2.ZERO,blend)
+		flat_shift=flat_shift.lerp(a.MAP_VIEW.size*Vector2(.5,.45)-(point-a.camera)*1.22 if point.is_finite() else Vector2.ZERO,blend)
 	if a.breeding.tick(): a.queue_redraw(); return
 	if not scenes.active and a.modal=="" and a.progression.done("champion_pending"): a.progression.resume_ceremony()
 	if scenes.tick(dt):
@@ -524,7 +524,7 @@ func draw_stair_signs():
 		if routes.has(cell+Vector2i.RIGHT): p.x-=5.
 		if routes.has(cell+Vector2i.LEFT): p.x+=5.
 		p=p.round()
-		if not Rect2(40,128,1200,644).has_point(p): continue
+		if not Rect2(40,128,1200,a.MAP_VIEW.size.y-56).has_point(p): continue
 		var tint=Color("ffcc81") if info.down else Color("83ead9")
 		var width=ceilf(a.font.get_string_size(info.label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+29.
 		var corner=p-Vector2(roundf(width*.5),25)

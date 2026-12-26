@@ -103,7 +103,7 @@ func install(world):
 
 func initialize():
 	catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/kanto/world-3d.json"))
-	viewport=SubViewport.new(); viewport.size=Vector2i(1280,700)
+	viewport=SubViewport.new(); viewport.size=Vector2i(a.MAP_VIEW.size)
 	viewport.own_world_3d=true; viewport.transparent_bg=false
 	viewport.msaa_3d=Viewport.MSAA_4X
 	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -174,7 +174,7 @@ func build():
 	sun.light_energy=.65 if outside else .42
 	environment.ambient_light_energy=.31 if outside else .43
 	environment.background_color=Color("a2bca3") if outside else Color("37474b")
-	default_size=12. if outside or cave else clampf(w.room().height*.69,9.5,13.8)
+	default_size=(12. if outside or cave else clampf(w.room().height*.69,9.5,13.8))*a.MAP_VIEW.size.y/700.
 	scenery.reset(self)
 	dialogue_view.reset()
 	if cave: dialogue_view.pitch=dialogue_view.CAVE_PITCH
@@ -683,7 +683,7 @@ func ground_point(point: Vector2) -> Vector2:
 
 func draw():
 	if viewport==null: return
-	a.draw_texture_rect(viewport.get_texture(),Rect2(0,90,1280,700),false)
+	a.draw_texture_rect(viewport.get_texture(),a.MAP_VIEW,false)
 	if a.dialog!="" or w.scenes.active: return
 	var hints=labels.duplicate()
 	for wild in w.wander.population:
@@ -691,7 +691,7 @@ func draw():
 			hints.append([wild.pos,w.wander.label(wild) if w.wander.show_names else "✦",1.65])
 	for label in hints:
 		var p=screen_point(label[0],label[2] if label.size()>2 else 2.05)
-		if Rect2(10,115,1260,630).has_point(p):
+		if Rect2(10,115,1260,a.MAP_VIEW.size.y-70).has_point(p):
 			var text=str(label[1]); var width=a.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
 			a.draw_style_box(bubble(),Rect2(p-Vector2(width*.5+10,23),Vector2(width+20,31)))
 			a.words(text,p-Vector2(width*.5,1),15,Color("fff4d8"))

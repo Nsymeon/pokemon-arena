@@ -1,5 +1,6 @@
 extends Node2D
 
+const MAP_VIEW = Rect2(0,90,1280,870)
 const SAVE_PATH = "user://adventure-v1.json"
 const Finale = preload("res://adventure_finale.gd")
 const Story = preload("res://adventure_story.gd")
@@ -330,7 +331,7 @@ func tick(dt):
 		if autosave >= 5:
 			autosave = 0
 			save()
-	camera = (position_world-Vector2(640,350)).clamp(Vector2.ZERO,Vector2(320,300))
+	camera = (position_world-MAP_VIEW.size/2).clamp(Vector2.ZERO,Vector2(1600,1000)-MAP_VIEW.size)
 	queue_redraw()
 
 func travel(step: int):
@@ -376,9 +377,10 @@ func handle_input(event):
 			elif c.controls.matches(event,"interact") or (event is InputEventKey and event.keycode==KEY_ENTER): world.scenes.elapsed=1000.0
 		return
 	if c.controls.matches(event,"click_move"):
-		if modal=="" and dialog=="" and Rect2(0,90,1280,700).has_point(c.get_global_mouse_position()):
-			var target = world.view3d.ground_point(c.get_global_mouse_position()) if world.enabled and world.view3d.enabled else c.get_global_mouse_position()-Vector2(0,90)+camera
-			if world.enabled and not world.view3d.enabled: target=(c.get_global_mouse_position()-world.flat_origin())/world.flat_zoom
+		var point = event.position if event is InputEventMouseButton else c.get_global_mouse_position()
+		if modal=="" and dialog=="" and MAP_VIEW.has_point(point):
+			var target = world.view3d.ground_point(point) if world.enabled and world.view3d.enabled else point-MAP_VIEW.position+camera
+			if world.enabled and not world.view3d.enabled: target=(point-world.flat_origin())/world.flat_zoom
 			if (world.click_destination_allowed(target) if world.enabled else not blocked(target)):
 				c.click_destination = target
 				c.click_move = true
@@ -973,19 +975,6 @@ func _draw():
 	words(MAPS[data.map],Vector2(30,34),26,Color("ffdf92"))
 	words(objective(),Vector2(30,66),18)
 	words("BALLS %d   $%d   BADGES %d/8" % [data.balls,data.money,Finale.badges(self)],Vector2(850,35),18)
-	draw_rect(Rect2(0,790,1280,170),Color("112b32"))
-	for i in range(data.party.size()):
-		var mon = data.party[i]
-		var x = 25+i*208
-		draw_texture_rect(c.portrait(mon),Rect2(x,805,48,48),false)
-		words(mon_name(mon.id),Vector2(x+52,825),16)
-		words("Lv.%d / HP %d%%" % [mon.level,roundi(mon.hp*100)],Vector2(x+52,847),14)
-		draw_rect(Rect2(x+10,862,180,5),Color("354c50"))
-		draw_rect(Rect2(x+10,862,180*mon.hp,5),Color("77e2b0"))
-		draw_rect(Rect2(x+10,875,180,4),Color("354c50"))
-		draw_rect(Rect2(x+10,875,180*xp_ratio(mon),4),Color("79aaff"))
-		words("EXP %d / %d" % [mon.xp,xp_needed(mon)] if mon.level<100 else "MAX LEVEL",Vector2(x+10,898),12,Color("79aaff"))
-	words("Run: "+c.controls.text("sprint")+"   Talk: "+c.controls.text("interact")+"   Team: "+c.controls.text("party")+"   Bag: "+c.controls.text("bag")+"   Save: "+c.controls.text("save")+"   Map: "+c.controls.text("map")+"   Esc: Menu",Vector2(30,925),17)
 	if save_error!="": words(save_error,Vector2(30,953),15,Color("ff9999"))
 	if dialog!="":
 		draw_rect(Rect2(80,630,1120,145),Color("10252f"))
@@ -1375,7 +1364,7 @@ func reset_adventure() -> bool:
 	c.click_move = false
 	autosave = 0
 	walk_age = 0
-	camera = (position_world-Vector2(640,350)).clamp(Vector2.ZERO,Vector2(320,300))
+	camera = (position_world-MAP_VIEW.size/2).clamp(Vector2.ZERO,Vector2(1600,1000)-MAP_VIEW.size)
 	c.shots.clear()
 	c.selecting = true
 	c.paused = false

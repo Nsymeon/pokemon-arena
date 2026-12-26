@@ -82,6 +82,18 @@ func run():
 		a.position_world=Vector2(12.5,10.5)*a.world.TILE
 		for i in 12: await process_frame
 		await snap("field")
+		var view=a.world.view3d
+		var point=Vector2(0,0)
+		for x in range(80,1240,40):
+			var candidate=Vector2(x,845)
+			if a.world.click_destination_allowed(view.ground_point(candidate)):
+				point=candidate
+				break
+		var move=InputEventMouseButton.new()
+		move.button_index=MOUSE_BUTTON_RIGHT; move.position=point; move.pressed=true
+		c._unhandled_input(move)
+		c.check(c.click_move and view.screen_point(c.click_destination).distance_to(point)<1,"Expanded map accepts right click at the projected position")
+		c.click_move=false
 		a.show_dialogue("Welcome to Pallet Town! This is where your journey begins.")
 		await snap("dialog")
 		a.dialog=""
@@ -174,5 +186,37 @@ func run():
 	click_at(Vector2(990,675))
 	await process_frame
 	c.check(not a.exploring and c.frontend.layer.visible and c.frontend.page=="modes","Save & Main Menu returns to modes")
+	c.frontend.layer.visible=false
+	a.enter(); a.dialog=""
+	var key=InputEventKey.new()
+	key.pressed=true; key.keycode=KEY_ESCAPE; key.physical_keycode=KEY_ESCAPE
+	c._unhandled_input(key)
+	c.check(a.modal=="ADVENTURE MENU","Esc from exploration opens menu")
+	hit(a.ui,"Pokémon")
+	hit(a.ui,a.mon_name(4))
+	c.check(a.data.party[0].id==4,"Esc to Pokémon sets the lead")
+	a.clear_ui()
+	a.begin_battle("wild",[19],[5])
+	c.countdown=0; c.player.hp=0; c.finish_round()
+	c._process(c.FAINT_RESULT_TIME+.3)
+	await snap("replacement")
+	c.check(c.forced_slot==0 and c.switch_menu,"Wild encounter pauses for a replacement")
+	click_at(c.switch_card(0).get_center())
+	c.check(c.forced_slot==0,"Clicking the fainted Pokémon does nothing")
+	click_at(c.switch_card(4).get_center())
+	c.check(not c.switch_menu and c.player_active==4 and c.countdown==c.SEND_OUT_TIME,"Click chooses the fifth teammate")
+	c.countdown=0; c.player.hp=0; c.finish_round()
+	c._process(c.FAINT_RESULT_TIME+.3)
+	key.keycode=KEY_6; key.physical_keycode=KEY_6
+	c._unhandled_input(key)
+	c.check(c.player_active==5 and not c.switch_menu,"Number key chooses the sixth teammate")
+	a.in_battle=false; a.exploring=true
+	a.begin_battle("wild",[19,19,19,19,19],[5,5,5,5,5])
+	c.countdown=0; c.player.hp=0; c.finish_round()
+	c.enemy.hp=0
+	c._process(c.FAINT_RESULT_TIME+.3)
+	c.check(c.switch_menu and c.enemy.hp>0 and c.horde.living(c).size()==4 and c.request_switch(3),"Late horde knockout keeps the surviving wild opponents in battle")
+	c.sound.stop(); c.sound.stream=null
+	await process_frame
 	print("ADVENTURE UI: ",c.test_failures)
 	quit(0 if c.test_failures.is_empty() else 1)

@@ -57,12 +57,18 @@ func score(c,move,base,distance) -> float:
 	return base
 
 func matchup(c,f) -> float:
-	var offense=0.0; var danger=0.0
-	for move in f.data.moves:
-		if move.damage>0: offense=maxf(offense,c.Dex.effectiveness(move.type,c.Conditions.types(c.player)))
-	for move in c.player.data.moves:
-		if move.damage>0: danger=maxf(danger,c.Dex.effectiveness(move.type,c.Conditions.types(f)))
-	return offense+f.hp/f.data.hp-danger*0.8
+	var score=0.0
+	var targets=0
+	for opponent in c.allies():
+		if opponent.hp<=0: continue
+		var offense=0.0; var danger=0.0
+		for move in f.data.moves:
+			if move.damage>0: offense=maxf(offense,c.Dex.effectiveness(move.type,c.Conditions.types(opponent)))
+		for move in opponent.data.moves:
+			if move.damage>0: danger=maxf(danger,c.Dex.effectiveness(move.type,c.Conditions.types(f)))
+		score+=offense-danger*0.8
+		targets+=1
+	return float(f.hp)/f.data.hp+score/maxi(1,targets)
 
 func tests(c):
 	c.pick(25,7); c.shots.clear()

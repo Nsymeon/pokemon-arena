@@ -23,7 +23,7 @@ func tests(c):
 		c.shots.clear()
 		c.result_time = c.FAINT_RESULT_TIME
 		c.advance_team()
-		c.check(c.enemy_active == 1 and c.enemy.data.id == trainers[choice-1].team[1].id,"Trainer sends correct next slot")
+		c.check(c.enemy_active > 0 and c.enemy.data.id == trainers[choice-1].team[c.enemy_active].id,"Trainer sends a living teammate from the selected slot")
 		for slot in range(c.enemy_party_size()):
 			c.enemy_active = slot
 			c.enemy = c.replacement(false,0)
